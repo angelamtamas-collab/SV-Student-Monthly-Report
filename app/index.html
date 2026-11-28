@@ -1281,7 +1281,7 @@ $("build").addEventListener("click", async () => {
   const btn = $("build"); btn.disabled = true; $("result").hidden = true;
   const o = await opts(), month = $("month").value, folder = folderName();
   const zip = new JSZip(), dir = zip.folder(folder), review = await PDFLib.PDFDocument.create();
-  const list = state.students.filter(s => s.include), problems = []; let i = 0;
+  const list = state.students.filter(s => s.include), problems = [], used = new Set(); let i = 0;
   try {
     for (const st of list) {
       status("statBuild", `Building ${st.name} (${++i} of ${list.length})…`);
@@ -1290,7 +1290,9 @@ $("build").addEventListener("click", async () => {
       if (!st.recipients.some(r => r.send)) problems.push(`${st.name}: no email recipients selected`);
       const bytes = await core.buildWslp(PDFLib, st, o);
       problems.push(...core.verifyWslpText(st, await core.pdfText(pdfjsLib, bytes)));
-      dir.file(core.wslpFileName(st, month), bytes);
+      let fname = core.wslpFileName(st, month), n = 2;
+      while (used.has(fname)) fname = core.wslpFileName(st, month).replace(/\.pdf$/, ` (${n++}).pdf`);   // two students with the same name
+      used.add(fname); dir.file(fname, bytes);
       const src = await PDFLib.PDFDocument.load(bytes);
       (await review.copyPages(src, src.getPageIndices())).forEach(p => review.addPage(p));
     }
