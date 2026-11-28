@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Seaview Student Monthly Report</title>
+<title>Seaview WSLP and Intervention Plan</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -71,7 +71,7 @@ table.courses td:nth-child(2){min-width:9em}
 .codein{width:6em;padding:6px 8px}.creditin{width:4.5em;padding:6px 8px}.teacherin{width:10em;padding:6px 8px}
 textarea.short{min-height:64px}.hoursin{width:4.5em;padding:6px 8px}.datein{width:10em;padding:6px 8px}
 .card.skip>summary .nm{color:var(--muted)}label.inc{display:flex;gap:10px;align-items:center;flex:1 1 200px}label.inc input{width:20px;height:20px}
-h3.sechead{margin:22px 0 6px;font-size:19px;color:var(--ink);border-top:2px solid var(--line);padding-top:12px}.plan h3.sechead{border:0;padding-top:0;margin-top:4px}h4.semhead{margin:14px 0 4px;font-size:16px;color:var(--teal)}h3.semhead{margin:16px 0 4px;font-size:16px;color:var(--teal)}.coursein{width:14em;padding:6px 8px}button.small{min-height:32px;padding:4px 10px;font-size:14px}
+h3.sechead{margin:22px 0 6px;font-size:19px;color:var(--ink);border-top:2px solid var(--line);padding-top:12px}.flags.limit li{background:var(--stamp);color:#fff;font-weight:600}.chip.strong{background:var(--stamp);color:#fff;font-weight:700}.plan h3.sechead{border:0;padding-top:0;margin-top:4px}h4.semhead{margin:14px 0 4px;font-size:16px;color:var(--teal)}h3.semhead{margin:16px 0 4px;font-size:16px;color:var(--teal)}.coursein{width:14em;padding:6px 8px}button.small{min-height:32px;padding:4px 10px;font-size:14px}
 tr.removed td:nth-child(2){text-decoration:line-through;color:var(--muted)}
 .recips label,.checks label{display:flex;gap:8px;align-items:flex-start;margin:4px 0;font-size:15px}
 .recips input,.checks input{width:18px;height:18px;margin-top:3px;flex:none}
@@ -92,36 +92,34 @@ html.locked header.top,html.locked main,html.locked dialog{display:none}
 .gatebox input{font:inherit;font-size:16px;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:10px 12px;width:100%}
 .gatebox button{width:100%;margin-top:12px}
 </style>
-<script>try{if(sessionStorage.getItem('svreportUnlocked')!=='1')document.documentElement.classList.add('locked')}catch(e){document.documentElement.classList.add('locked')}</script>
+<script>try{if(sessionStorage.getItem('svwslpUnlocked')!=='1')document.documentElement.classList.add('locked')}catch(e){document.documentElement.classList.add('locked')}</script>
 </head>
 <body>
 <div id="gate"><form class="gatebox" id="gateForm" autocomplete="off">
-  <h1>Student Monthly Report</h1>
-  <p>Seaview Academy MPR, Intervention Plan and WSLP. Enter the staff password to continue.</p>
+  <h1>WSLP and Intervention Plan</h1>
+  <p>Seaview Academy. Enter the staff password to continue.</p>
   <label class="f" for="gatePw">Password</label>
   <input type="password" id="gatePw" required>
   <button type="submit">Open the builder</button>
   <div class="status bad" id="gateMsg" role="status"></div>
 </form></div>
 <header class="top">
-  <h1>Seaview Student Monthly Report</h1>
-  <p>One PDF per student each month: the Monthly Progress Report, then an Intervention Plan when progress is not satisfactory, then the student's Written Student Learning Plan. Upload your Skyward report and Edgenuity Group Progress page, review and edit each student, and download one folder per student.</p>
+  <h1>Seaview WSLP and Intervention Plan</h1>
+  <p>Each month, after the MPRs are done: add the MPR folder and last month's updated WSLPs, and get each student's current WSLP, with a numbered Intervention Plan for students not making satisfactory progress.</p>
   <div class="privacy">Your files stay in this browser tab. Nothing is uploaded or stored, and closing the tab clears everything, so download your folder before you close it.</div>
 </header>
 <main>
-  <nav class="rail" aria-label="Progress"><span id="r1" class="now">1 About you</span><span id="r2">2 Skyward report</span><span id="r3">3 Edgenuity progress</span><span id="r4">4 Review students</span><span id="r5">5 Download</span></nav>
+  <nav class="rail" aria-label="Progress"><span id="r1" class="now">1 About you</span><span id="r2">2 MPR folder</span><span id="r3">3 Skyward (absences)</span><span id="r4">4 Review students</span><span id="r5">5 Download</span></nav>
 
   <section class="step" id="s1">
     <h2><span class="num">1</span>About you and this month</h2>
-    <p class="lead">Reports are run for the 27th of each month. The WSLP covers the whole school year and is revised only when a student's courses change.</p>
+    <p class="lead">Run this after the month's MPRs. The WSLP covers the whole school year and is revised only when a student's courses change.</p>
     <div class="grid">
       <div><label class="f" for="tname">Your name (printed on the signature line)</label><input type="text" id="tname" autocomplete="name" placeholder="e.g. Ms. Rivera"></div>
       <div><label class="f" for="tlast">Your last name (for the folder name)</label><input type="text" id="tlast" placeholder="e.g. Rivera"></div>
       <div><label class="f" for="month">Report month</label><select id="month"></select></div>
       <div><label class="f" for="semester">Course list to fill in</label><select id="semester"><option value="1">Semester 1 (Sep to Jan)</option><option value="2">Semester 2 (Feb to Jun)</option></select></div>
-      <div><label class="f" for="taken">Date you pulled the data</label><input type="date" id="taken"></div>
-      <div><label class="f" for="shared">Date shared with student and family</label><input type="date" id="shared"></div>
-      <div><label class="f" for="evaldate">WSLP revision date (for students whose WSLP changed)</label><input type="date" id="evaldate"></div>
+      <div><label class="f" for="evaldate">WSLP meeting / revision date</label><input type="date" id="evaldate"></div>
       <div><label class="f" for="planend">Plan end date (end of the school year)</label><input type="date" id="planend"></div>
     </div>
     <label class="f" for="reason">Reason for a WSLP revision (default; you can change it per student)</label>
@@ -130,16 +128,23 @@ html.locked header.top,html.locked main,html.locked dialog{display:none}
     <div>
     </div>
     <p class="mini" id="folderPreview"></p>
-    <label class="f">Import last month's PDFs (optional)</label>
-    <p class="mini">Add last month's student PDFs, or the whole downloaded .zip folder (earlier WSLP Maker files work too). Start dates, CEDARS codes, credits, teachers and weekly hours are brought back for each student. Anything you have already typed is never replaced.</p>
+    <label class="f">Last month's updated WSLPs</label>
+    <p class="mini">Add last month's updated WSLP PDFs or the downloaded .zip. They bring forward each student's start date, CEDARS codes, credits, teachers, weekly hours, Semester 1 courses, the Intervention Plan count and absences. Anything you have already typed is never replaced.</p>
     <div class="drop" id="dropPrev"><strong>Drop earlier WSLP PDFs or the .zip here</strong><span class="mini">or</span><br><button type="button" class="ghost" id="pickPrev">Choose files</button><input type="file" id="filePrev" multiple accept="application/pdf,.pdf,.zip,application/zip"></div>
     <div class="status" id="statPrev" role="status"></div>
   </section>
 
   <section class="step" id="s2" aria-disabled="true">
-    <h2><span class="num">2</span>Upload your Skyward attendance and email report</h2>
-    <p class="lead">This report gives each student's grade level, school email, family emails and this month's attendance.</p>
-    <details class="howto" open>
+    <h2><span class="num">2</span>Upload this month's MPR folder</h2>
+    <p class="lead">Add the folder you downloaded from the MPR Maker (the .zip), or the MPR PDFs. Each MPR gives the student's courses, grades, email recipients and whether progress was Satisfactory. Students who are not get an Intervention Plan.</p>
+    <div class="drop" id="dropMpr"><strong>Drop the MPR .zip or PDFs here</strong><span class="mini">or</span><br><button type="button" class="ghost" id="pickMpr">Choose files</button><input type="file" id="fileMpr" multiple accept="application/pdf,.pdf,.zip,application/zip"></div>
+    <div class="status" id="statMpr" role="status"></div>
+  </section>
+
+  <section class="step" id="s3" aria-disabled="true">
+    <h2><span class="num">3</span>Add your Skyward attendance report (for absences)</h2>
+    <p class="lead">Used only to count Seaview absences toward the limit of 3 (15 academic days). Use the same Skyward report as for the MPR.</p>
+    <details class="howto">
       <summary>How to create the Skyward PDF (first time: about 5 minutes; after that, about 1 minute)</summary>
       <ol>
         <li><strong>Open Student Management.</strong> In Skyward, click the arrow next to <em>Home</em>, then choose <em>Students → Student Management</em>.
@@ -163,46 +168,25 @@ html.locked header.top,html.locked main,html.locked dialog{display:none}
     <div class="status" id="statSky" role="status"></div>
   </section>
 
-  <section class="step" id="s3" aria-disabled="true">
-    <h2><span class="num">3</span>Upload your Edgenuity Group Progress page</h2>
-    <p class="lead">This gives each student's courses, grades and percent complete.</p>
-    <details class="howto">
-      <summary>How to save the Edgenuity page as a PDF (about 2 minutes)</summary>
-      <ol>
-        <li><strong>Open Group Progress Overview</strong> in Imagine Edgenuity for Educators.</li>
-        <li><strong>Set the filters:</strong>
-          <table class="settings">
-            <tr><td>Group</td><td>All Students</td></tr><tr><td>Classes</td><td>Your name</td></tr>
-            <tr><td>Courses</td><td>Active Courses</td></tr><tr><td>Status</td><td>Active Students</td></tr>
-            <tr><td>Display By</td><td>Student</td></tr><tr><td>Snapshot</td><td>Latest</td></tr>
-            <tr><td>Records Per Page</td><td><strong>ALL</strong> (otherwise students are missed)</td></tr>
-          </table> Then click <em>Search</em>.</li>
-        <li><strong>Save as PDF:</strong> press <em>Cmd+P</em> (Mac) or <em>Ctrl+P</em> (Windows), set Destination to <em>Save as PDF</em>, and save. Upload that file below.</li>
-      </ol>
-    </details>
-    <div class="drop" id="dropEdg"><strong>Drop the Edgenuity PDF here</strong><span class="mini">or</span><br><button type="button" class="ghost" id="pickEdg">Choose file</button><input type="file" id="fileEdg" accept="application/pdf,.pdf"></div>
-    <div class="status" id="statEdg" role="status"></div>
-  </section>
-
   <section class="step" id="s4" aria-disabled="true">
     <h2><span class="num">4</span>Review each student</h2>
-    <p class="lead">Each student card has the MPR, the Intervention Plan (when progress is not satisfactory) and the WSLP. Everything is filled in from the rules and can be edited. Tick "The WSLP changed this month" only for students whose schedule changed.</p>
+    <p class="lead">Each card shows what the MPR says, the Intervention Plan (when progress is not satisfactory, numbered 1, 2, 3 for consecutive months) and the WSLP. Everything can be edited. A red LIMIT REACHED marks students with 3 absences or a third consecutive Intervention Plan.</p>
     <ul class="flags" id="globalFlags"></ul>
-    <label class="autobox" for="autoCom"><input type="checkbox" id="autoCom"><span><strong>Auto populate comments and intervention goals</strong><br><span class="mini">Fills each MPR comment, and the goals for students not making satisfactory progress, with drafts you can edit. Leave unchecked to write your own.</span></span></label>
+    <label class="autobox" for="autoCom"><input type="checkbox" id="autoCom"><span><strong>Auto populate intervention goals</strong><br><span class="mini">Fills the goals for students not making satisfactory progress with drafts you can edit.</span></span></label>
     <div id="cards"></div>
   </section>
 
   <section class="step" id="s5" aria-disabled="true">
     <h2><span class="num">5</span>Build and download</h2>
-    <p class="lead">Builds one PDF per student titled "Updated WSLP and MPR Month Student Name" (MPR, then Intervention Plan if needed, then WSLP), each in a folder named for the student and month. Every grade and percentage is checked against your data. The main folder also has a class summary, an email list for BCC and a verification file. The comment and plan boxes stay editable in the downloaded PDFs.</p>
-    <button type="button" id="build" disabled>Build student PDFs</button>
+    <p class="lead">Builds one PDF per student in a folder named for the student and month: "Student Name Updated WSLP Month Year.pdf", or "Student Name Updated WSLP and Intervention Plan 2 Month Year.pdf" when there is a plan. A notice page comes first for any student at the limit. The main folder also has a summary, an email list for BCC and a verification file. The plan and notice boxes stay editable in the PDFs.</p>
+    <button type="button" id="build" disabled>Build updated WSLPs</button>
     <div class="prog" aria-hidden="true"><i id="bar"></i></div>
     <div class="status" id="statBuild" role="status"></div>
     <div class="result" id="result" hidden>
       <p id="resultText"></p>
-      <div class="toolbar"><button type="button" id="dlZip">Download folder (.zip)</button><button type="button" class="ghost" id="dlSummary">Download class summary PDF</button><button type="button" class="ghost" id="dlEmails">Download email list PDF</button><button type="button" class="ghost" id="dlReview">Download review PDF</button></div>
+      <div class="toolbar"><button type="button" id="dlZip">Download folder (.zip)</button><button type="button" class="ghost" id="dlSummary">Download summary PDF</button><button type="button" class="ghost" id="dlEmails">Download email list PDF</button><button type="button" class="ghost" id="dlReview">Download review PDF</button></div>
       <p class="mini" id="dlNote"></p>
-      <p class="mini">Before sending: sign and date the MPR, the Intervention Plan and (when revised) the WSLP, attach the Edgenuity session log, and send from your district email using the recipients and subject at the top of each PDF.</p>
+      <p class="mini">Before sending: sign and date the Intervention Plan, any notice and (when revised) the WSLP, and keep the signed copies with the student's ALE records.</p>
     </div>
   </section>
 </main>
@@ -218,9 +202,9 @@ for(var j=0;j<w.length;j+=16){var a=H.slice(0),W=[];for(i=0;i<64;i++){if(i<16)W[
 var e=a[4],t1=a[7]+((e>>>6|e<<26)^(e>>>11|e<<21)^(e>>>25|e<<7))+((e&a[5])^(~e&a[6]))+K[i]+W[i],c=a[0],t2=((c>>>2|c<<30)^(c>>>13|c<<19)^(c>>>22|c<<10))+((c&a[1])^(c&a[2])^(a[1]&a[2]));a.pop();a.unshift((t1+t2)|0);a[4]=(a[4]+t1)|0}for(i=0;i<8;i++)H[i]=(H[i]+a[i])|0}
 return H.map(function(v){return(v>>>0).toString(16).padStart(8,'0')}).join('')}
 
-  var HASH='a5b7917f7c3c4ade04d7a5eaa66ebf95be32a7d81e1ee303f53ccadb0d0911f2';
+  var HASH='b4863d8b7d21acbf27ae8626891932f9d039e4518012c6919dc77d5b334f75a0';
   var form=document.getElementById('gateForm'),pw=document.getElementById('gatePw'),msg=document.getElementById('gateMsg');
-  function unlock(){try{sessionStorage.setItem('svreportUnlocked','1')}catch(err){}document.documentElement.classList.remove('locked');pw.value='';window.scrollTo(0,0);}
+  function unlock(){try{sessionStorage.setItem('svwslpUnlocked','1')}catch(err){}document.documentElement.classList.remove('locked');pw.value='';window.scrollTo(0,0);}
   form.addEventListener('submit',function(e){
     e.preventDefault();msg.textContent='';
     var ok=false;try{ok=sha256hex(pw.value.trim())===HASH}catch(err){msg.textContent='Something went wrong checking the password. Please reload the page.';return}

@@ -62,10 +62,18 @@ The WSLP is a plan for the whole school year. It is revised only when a student'
 | Semester grade column | Blank unless "Fill in semester grades" is ticked (end of semester). |
 | Birthdate | Never filled in (birthdates are not copied from Skyward). |
 
+## Intervention Plan count and limits
+| Rule | How the app applies it |
+| --- | --- |
+| Satisfactory | Read from the ticked box on each MPR (if it can't be read, worked out from the grades and flagged). The teacher can change it. |
+| Plan number | Unsatisfactory after an unsatisfactory month: last number + 1. After a satisfactory month (or no earlier record): 1. Re-running the same month does not count twice. |
+| Absences | Each Seaview absence date counts once. Earlier dates come from last month's WSLP, this month's from Skyward. |
+| Limit | 3 absences (15 academic days) in the school year, or a 3rd consecutive Intervention Plan: LIMIT REACHED flag plus an editable notice page at the front of the PDF. |
+
 ## Intervention Plan (Seaview form, WAC 392-550-025(4))
 | Field | Rule |
 | --- | --- |
-| When | Added to the student's PDF whenever Satisfactory is No (the teacher has the final say) |
+| When | Added to the student's PDF whenever the MPR is not Satisfactory (the teacher has the final say) |
 | Date / Time of Meeting | Typed by the teacher; must be within five school days of the monthly evaluation |
 | Strategies | Four lines in the form's order; "Increase the frequency and time..." is proposed; at least one must be marked |
 | Course of Study | Filled from the courses on the MPR (grade, percent complete, goal); editable |

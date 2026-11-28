@@ -36,7 +36,6 @@ loader = 'if (!state.template) state.template = new Uint8Array(await (await fetc
 assert rest.count(loader) == 1, "template loader changed"
 rest = rest.replace(loader, 'if (!state.template) state.template = b64bytes(document.getElementById("tpl-wslp").textContent.trim());')
 hloader = 'if (!state.header) state.header = new Uint8Array(await (await fetch("header.png")).arrayBuffer());'
-assert rest.count(hloader) == 1, "header loader changed"
 rest = rest.replace(hloader, 'if (!state.header) state.header = b64bytes(document.getElementById("img-header").textContent.trim());')
 
 module = (

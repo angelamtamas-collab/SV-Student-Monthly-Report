@@ -1,11 +1,12 @@
 # Seaview Monthly Progress Reports (MPR) assistant
 
-> **This repository (SV-Student-Monthly-Report) builds one monthly PDF per student:** the MPR, then an
-> Intervention Plan when progress is not satisfactory, then the WSLP (revision record first when the
-> schedule changed). The web app is `app/index.html`. Output: `MPR and WSLP DV <LastName> <Month Year>/`
-> with one folder per student holding `Updated WSLP and MPR <Month Year> <Student Name>.pdf`.
-> Everything is editable in the web page; comment and plan boxes stay fillable in the PDF. The privacy
-> rules below apply to all three documents. The guided Python flow below builds MPRs only.
+> **This repository (SV-Student-Monthly-Report) does not make MPRs.** After the month's MPRs are made, the
+> web app (`app/index.html`) takes the MPR folder, last month's updated WSLPs and (optionally) the Skyward
+> attendance report, and makes one PDF per student: `<Name> Updated WSLP <Month Year>.pdf`, or
+> `<Name> Updated WSLP and Intervention Plan <1|2|3> <Month Year>.pdf` when the MPR is unsatisfactory.
+> The plan number counts consecutive unsatisfactory MPRs and resets after a satisfactory one. Limit: 3
+> Seaview absences (15 academic days) or 3 consecutive unsatisfactory MPRs, flagged with a notice page.
+> The privacy rules below apply. The guided Python flow below is the old MPR builder.
 
 These instructions are for any AI assistant: ChatGPT (Custom GPT, Codex or agent mode),
 Gemini (Gem, Gemini web app or Gemini CLI), Claude, or another tool. `CLAUDE.md` and

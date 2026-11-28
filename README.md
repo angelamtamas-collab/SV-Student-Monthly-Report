@@ -1,46 +1,37 @@
-# Seaview Student Monthly Report (MPR + Intervention Plan + WSLP)
+# Seaview WSLP and Intervention Plan (from the month's MPRs)
 
-Each month, one PDF per student, in this order:
-1. **Monthly Progress Report (MPR)**: email block (student + family, subject `SV - MPR - <Month> Overviews`),
-   grades, percent complete, pace goals, Satisfactory Yes/No, concerns, comments, signature.
-2. **Intervention Plan**, only when the student is **not** making satisfactory progress (WAC 392-550-025(4)),
-   laid out like the Seaview Intervention Plan form: Student Name, Grade, Month of, Date, Time of Meeting,
-   the four strategy lines, Course of Study, Goal(s) for the Month, and signatures.
-3. **Written Student Learning Plan (WSLP)**: the district WSLP form filled in for the school year
-   (both semester tables once Semester 2 starts). When the student's schedule changed this month,
-   a revision record comes first (courses added and removed, reason, WAC checklist, signatures).
+Run this **after** the month's Monthly Progress Reports are made (MPR Maker, SV-MPR-pilot). It does not
+make MPRs. You give it:
 
-Download layout:
-```
-MPR and WSLP DV <LastName> <Month Year>/
-  <Student Name> - <Month Year>/
-    Updated WSLP and MPR <Month Year> <Student Name>.pdf
-  SUMMARY <Month Year>.pdf        (who needs an intervention plan, watch list, attendance)
-  EMAIL LIST <Month Year>.pdf     (all ticked addresses, ready for BCC)
-  WSLP CHANGES <Month Year>.pdf   (only when a WSLP was revised)
-  VERIFICATION <Month Year>.txt
-```
-
-**Editable:** every part of the MPR, Intervention Plan and WSLP can be changed on the web page before you
-build, and the MPR comment, Course of Study and Goal(s) boxes stay fillable in the downloaded PDF
-(Adobe Reader or Preview).
-
-**Rolling enrollment:** type each student's WSLP start date once. Next month, drop last month's PDFs or
-.zip into step 1 and the start dates, CEDARS codes, credits, teachers, hours, dropped courses and the
-Semester 1 course list carry forward. Nothing you type is ever replaced.
-
-| You provide | Where it comes from |
+| Input | What it supplies |
 | --- | --- |
-| Edgenuity **Group Progress Overview**, saved as PDF | Courses, grades, percent complete, pace |
-| Skyward **Information Report** (Attendance Detail + Family Members), PDF | Grade level, emails, attendance |
-| Built in | `templates/WSLP_26-27_Template.pdf` (district WSLP form, printed start date removed for rolling enrollment) and the Seaview header |
+| This month's **MPR folder** (.zip) or MPR PDFs | Each student's courses, grades, percent complete, recipients, and whether the Satisfactory box is Yes or No |
+| **Last month's updated WSLPs** (.zip or PDFs) | Start dates, CEDARS codes, credits, teachers, hours, Semester 1 courses, the Intervention Plan count and absences so far |
+| **Skyward** Information Report with Attendance Detail (optional) | This month's Seaview absence dates |
+
+For each student it makes one PDF, in a folder named `<Student Name> - <Month Year>`:
+- `<Student Name> Updated WSLP <Month Year>.pdf` when the MPR is Satisfactory, or
+- `<Student Name> Updated WSLP and Intervention Plan <n> <Month Year>.pdf` when it is not.
+
+**Intervention Plan number (n):** 1, 2, 3 for consecutive unsatisfactory MPRs. A satisfactory MPR starts
+the count over, so the next unsatisfactory month is Intervention Plan 1 again.
+
+**Limit:** a student may have no more than **3 Seaview absences** (15 academic days) in the school year or
+**3 consecutive unsatisfactory MPRs**. When either is reached the student is marked LIMIT REACHED in the
+app and the summary, and a notice page (wording editable) is added to the front of their PDF.
+
+Inside each PDF: the notice (if any), the Intervention Plan on the Seaview form (Student Name, Grade,
+Month of, Date, Time of Meeting, the four strategies, Course of Study, Goal(s) for the Month, signatures),
+then the WSLP (revision record first when the schedule changed, then the district form with both
+semesters once Semester 2 starts). Everything is editable on the web page; the plan, course of study and
+notice boxes stay fillable in the PDF.
+
+The main folder also holds `SUMMARY <Month>.pdf` (limits, intervention plans, absences), `EMAIL LIST`
+and `VERIFICATION`.
 
 ## The web app
-Open `app/index.html` in Chrome (or the GitHub Pages link once Pages is turned on for this repository:
-Settings → Pages → Deploy from a branch → main, / (root)). It asks for the staff password. Everything
-stays in the browser tab.
-
-How the WSLP template lines up with WAC 392-550-025: `docs/WSLP_COMPLIANCE.md`. Rules: `docs/RULES.md`.
+Open `app/index.html` in Chrome (or GitHub Pages once it is turned on: Settings → Pages → Deploy from a
+branch → main, / (root)). Staff password required. Everything stays in the browser tab.
 
 **This repository contains no student data, and it must stay that way.** See "Keeping it clean" below.
 

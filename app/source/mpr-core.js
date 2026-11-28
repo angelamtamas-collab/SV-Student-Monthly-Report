@@ -833,12 +833,16 @@ function wslpData(st, opt) {
     courses: st.courses.filter(r => r.keep).map(r => ({ course: r.course, code: r.code || "", credit: String(r.credit ?? ""), teacher: r.teacher || "",
       hours: Number(r.hours) || 0, standards: !!r.standards, gradReq: !!r.gradReq, effective: r.effective || "" })),
     removed: st.courses.filter(r => !r.keep).map(r => r.course), semester: opt.semester || semesterFor(opt.month),
+    // Intervention plan streak and absences, so next month can number the plan and count toward the limit
+    satisfactory: st.satisfactory !== false, ipCount: st.satisfactory === false ? (st.ipCount || 1) : 0, absences: st.absences || [],
+    before: st.before || null,
     // Semester 1 course list, carried into every Semester 2 revision
     sem1: (opt.semester || semesterFor(opt.month)) === 2 ? (st.sem1 || []).filter(e => e.course && e.course.trim())
       : st.courses.filter(r => r.keep).map(r => ({ course: r.course, code: r.code || "", credit: String(r.credit ?? ""), teacher: r.teacher || "", hours: Number(r.hours) || 0,
           standards: !!r.standards, gradReq: !!r.gradReq, grade: opt.fillGrades && r.started ? `${r.letter} ${r.actual.toFixed(1)}%` : "" })) };
 }
 const NAME_FROM_TITLE = /^Updated\s+\S+(?:\s+and\s+MPR)?\s+[A-Za-z]+\s+\d{4}\s+(.+)$/;
+const NAME_BEFORE_TITLE = /^(.+?)\s+Updated\s+WSLP\b/;
 // Reads one earlier "Updated WLSP ..." PDF. Returns null when it is not one.
 export async function readPreviousWslp(pdfjsLib, bytes) {
   const pdf = await pdfjsLib.getDocument({ data: bytes, verbosity: 0, isEvalSupported: false }).promise;
@@ -846,7 +850,7 @@ export async function readPreviousWslp(pdfjsLib, bytes) {
   const info = meta.info || {}, raw = info.Custom && info.Custom.WSLPData;
   if (raw) { try { const d = JSON.parse(raw); if (d && d.name) return d; } catch (e) {} }
   // Older files without embedded data: read the name from the title and the start date from page 1.
-  const m = NAME_FROM_TITLE.exec(String(info.Title || "").trim());
+  const m = NAME_FROM_TITLE.exec(String(info.Title || "").trim()) || NAME_BEFORE_TITLE.exec(String(info.Title || "").trim());
   if (!m) return null;
   const page = await pdf.getPage(1), tc = await page.getTextContent(), text = tc.items.map(i => i.str).join(" ");
   const sd = /Plan dates:\s*(\d\d\/\d\d\/\d{4})/.exec(text), rv = /Revision date:\s*(\d\d\/\d\d\/\d{4})/.exec(text);
@@ -985,7 +989,7 @@ export async function buildIntervention(PDFLib, st, opt, doc) {
   const text = (t, x, yy, f = R, s = 11, c = black) => page.drawText(safe(t), { x, y: yy, font: f, size: s, color: c });
   const center = (t, yy, f, s) => text(t, W / 2 - f.widthOfTextAtSize(safe(t), s) / 2, yy, f, s);
   center("Seaview Academy Online Program", y, B, 14); y -= 20;
-  center("Intervention Plan", y, B, 14); y -= 36;
+  center(st.ipCount ? `Intervention Plan ${st.ipCount}` : "Intervention Plan", y, B, 14); y -= 36;
 
   const line = (label, val) => { text(label, M, y, B, 11); text(val || "", M + B.widthOfTextAtSize(label, 11) + 6, y, R, 11, blue); y -= 20; };
   line("Student Name:", st.name); line("Grade:", st.grade); line("Month of:", opt.month); line("Date:", st.plan.date); line("Time of Meeting:", fmtTime(st.plan.time));
@@ -1036,4 +1040,161 @@ export async function buildPacket(PDFLib, st, opt) {
   if (!st.satisfactory) await buildIntervention(PDFLib, st, opt, doc);
   await buildWslp(PDFLib, st, { ...opt, noEmail: true, revisionRecord: !!st.include, revised: !!st.include }, doc);
   return doc.save();
+}
+
+
+// ======================================================================================
+// WSLP + Intervention Plan from the month's MPRs (the MPRs are made by the MPR Maker).
+// Reads each MPR PDF: student, grade, recipients, courses and the Satisfactory box.
+// ======================================================================================
+const MPR_TITLE = /^Monthly Progress Report\s*-\s*([A-Za-z]+\s+\d{4})\s*-\s*(.+)$/;
+export async function readMpr(pdfjsLib, PDFLib, bytes) {
+  const pdf = await pdfjsLib.getDocument({ data: bytes.slice(0), verbosity: 0, isEvalSupported: false }).promise;
+  const meta = await pdf.getMetadata().catch(() => ({ info: {} }));
+  const m = MPR_TITLE.exec(String((meta.info || {}).Title || "").trim());
+  if (!m) return null;
+  const pages = [];
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const tc = await (await pdf.getPage(p)).getTextContent();
+    pages.push(tc.items.filter(it => it.str && it.str.trim()).map(it => ({ str: it.str.trim(), x: it.transform[4], y: it.transform[5], w: it.width })));
+  }
+  const rec = { month: m[1], name: m[2].trim(), grade: "", recipients: [], courses: [], satisfactory: null, comment: "" };
+  // Column edges of the MPR course table (see buildReport)
+  const X = [43, 212, 277, 331, 407, 486, 569], col = it => { const c = it.x + it.w / 2; for (let i = 0; i < 6; i++) if (c >= X[i] && c < X[i + 1]) return i; return -1; };
+  let inTable = false, cur = null, yesNo = [];
+  pages.forEach((items, pi) => {
+    const sorted = [...items].sort((a, b) => b.y - a.y || a.x - b.x);
+    const markers = [], names = [];
+    for (const it of sorted) {
+      const t = it.str;
+      const rm = /^(.+) \(([^)]+)\) <([^>]+@[^>]+)>$/.exec(t);
+      if (rm) { rec.recipients.push({ name: rm[1], relationship: rm[2], email: rm[3].toLowerCase(), send: true }); continue; }
+      if (t.startsWith("Grade Level:")) { const v = sorted.find(o => Math.abs(o.y - it.y) < 2 && o.x > it.x + 5); rec.grade = (v ? v.str : t.replace("Grade Level:", "")).trim(); continue; }
+      if (t === "Course" && pi === 0) { inTable = true; continue; }
+      if (/^(Actual Grade is the Edgenuity|Pass\/Fail courses pass)/.test(t)) { inTable = false; continue; }
+      if (inTable && col(it) === 1 && it.y < 760 && /^(\d+(\.\d+)?%|—|-|Pass|Fail)$/.test(t) && !markers.some(k => Math.abs(k.y - it.y) < 3)) markers.push({ y: it.y, actual: t });
+      else if (inTable && col(it) === 0) names.push(it);
+      if ((t === "Yes" || t === "No") && Math.abs(it.x - 71) < 3) yesNo.push({ page: pi, label: t, y: it.y });
+    }
+    for (const k of markers) {
+      const near = y => sorted.filter(o => Math.abs(o.y - y) < 15);
+      const cells = i => near(k.y).filter(o => col(o) === i).map(o => o.str);
+      const name = names.filter(o => Math.abs(o.y - k.y) < 15 && markers.every(j => Math.abs(o.y - k.y) <= Math.abs(o.y - j.y))).sort((a, b) => b.y - a.y).map(o => o.str).join(" ");
+      const c2 = cells(2), c3 = cells(3), c4 = cells(4), c5 = cells(5);
+      const started = /%$/.test(k.actual) || /^(Pass|Fail)$/.test(c2[0] || "");
+      const pct = c4.find(v => /^\d+%$/.test(v)), goalTxt = c4.find(v => /^(Goal:|Not started)/.test(v)) || "";
+      const gm = /Goal:\s*(\d+)%/.exec(goalTxt);
+      rec.courses.push({ course: name, started, actual: started ? parseFloat(k.actual) : null, edgActual: started ? parseFloat(k.actual) : null, letter: c2[0] || "—",
+        passFail: /^(Pass|Fail)$/.test(c2[0] || ""), gradeOk: started ? c3[0] === "Yes" : null, percent: pct ? parseInt(pct) : 0,
+        goal: gm ? +gm[1] : null, goalLabel: started ? (goalTxt || "Goal: on pace") : "Not started", completeOk: (c5[0] || "No") === "Yes", keep: true });
+    }
+  });
+  // The Satisfactory boxes: the first Yes/No pair after "Satisfactory"; a box is ticked when an X is drawn on it.
+  const pair = yesNo.slice(0, 2);
+  if (pair.length === 2 && PDFLib) {
+    try {
+      const doc = await PDFLib.PDFDocument.load(bytes);
+      const marks = (pi) => {
+        const node = doc.getPage(pi).node, c = node.Contents(); const list = c instanceof PDFLib.PDFArray ? c.asArray().map(r => doc.context.lookup(r)) : [c];
+        return list.map(st => new TextDecoder("latin1").decode(PDFLib.decodePDFRawStream(st).decode())).join("\n");
+      };
+      const ticked = p => { const src = marks(p.page); const re = /([\d.]+) ([\d.]+) m\n([\d.]+) ([\d.]+) l\nS/g; let mm; while ((mm = re.exec(src))) if (Math.abs(+mm[1] - 58.5) < 1.5 && +mm[2] >= p.y - 2 && +mm[2] <= p.y + 8) return true; return false; };
+      const yes = pair.find(p => p.label === "Yes"), no = pair.find(p => p.label === "No");
+      if (yes && ticked(yes)) rec.satisfactory = true; else if (no && ticked(no)) rec.satisfactory = false;
+    } catch (e) {}
+  }
+  if (rec.satisfactory === null) {   // not readable: fall back to the district rule
+    const kept = rec.courses, passing = kept.filter(r => r.started && r.gradeOk).length;
+    rec.satisfactory = kept.length > 0 && passing * 2 >= kept.length; rec.satisfactoryGuessed = true;
+  }
+  return rec;
+}
+
+// Build a student record (same shape the WSLP code uses) from an MPR, earlier WSLP data and Skyward attendance.
+export function studentFromMpr(rec, prev, sky, month) {
+  const parts = rec.name.split(/\s+/);
+  const st = { key: rec.name, name: rec.name, first: parts[0], last: parts[parts.length - 1], grade: rec.grade, recipients: rec.recipients,
+    courses: rec.courses.map(r => ({ ...r, code: "" })), satisfactory: rec.satisfactory, satisfactoryGuessed: !!rec.satisfactoryGuessed,
+    attendance: "unknown", absenceDates: [], noContact: false, flags: [], concerns: new Set() };
+  if (rec.satisfactoryGuessed) st.flags.push("Couldn't read the Satisfactory box on the MPR, so it was worked out from the grades. Check it.");
+  const s = sky && sky.find(x => x.last.toLowerCase() === st.last.toLowerCase() && (x.first.toLowerCase().startsWith(st.first.toLowerCase()) || st.first.toLowerCase().startsWith(x.first.toLowerCase())));
+  if (s) {
+    st.absenceDates = [...new Set(s.home_absences.map(a => a.date))].sort();
+    st.noContact = s.home_absences.some(a => a.codes.some(c => c.includes("NC")));
+    st.attendance = st.absenceDates.length ? "absent" : "ok";
+    if (s.restriction) st.flags.push(s.restriction);
+  }
+  // Earlier months: use the record from before this month (re-running a month doesn't count twice).
+  const ref = prev ? (prev.month === month ? prev.before : prev) : null;
+  st.before = ref ? { month: ref.month, satisfactory: ref.satisfactory !== false, ipCount: ref.ipCount || 0, absences: ref.absences || [] } : null;
+  st.ipCount = st.satisfactory ? 0 : (ref && ref.satisfactory === false ? (ref.ipCount || 1) + 1 : 1);
+  const toUs = d => { const m2 = /^(\d\d)\/(\d\d)\/(\d\d)$/.exec(d); return m2 ? `${m2[1]}/${m2[2]}/20${m2[3]}` : d; };
+  st.absences = [...new Set([...((ref && ref.absences) || []), ...st.absenceDates.map(toUs)])];
+  return st;
+}
+
+export const ABSENCE_LIMIT = 3, IP_LIMIT = 3;
+export function limitReasons(st) {
+  const r = [];
+  if (!st.satisfactory && st.ipCount >= IP_LIMIT) r.push(`third consecutive unsatisfactory Monthly Progress Report (Intervention Plan ${st.ipCount})`);
+  if ((st.absences || []).length >= ABSENCE_LIMIT) r.push(`${st.absences.length} Seaview absences this school year (${st.absences.join(", ")})`);
+  return r;
+}
+export function defaultNotice(st) {
+  const why = limitReasons(st);
+  return `${st.name} has reached the Seaview Academy limit: ${join(why)}. A student may have no more than three absences (15 academic days) or three consecutive unsatisfactory Monthly Progress Reports. A meeting with the student and family is required to review the student's enrollment and next steps.`;
+}
+
+export function wslpOnlyFileName(st, month) {
+  return `${st.name} Updated WSLP${st.satisfactory ? "" : ` and Intervention Plan ${st.ipCount}`} ${month}.pdf`;
+}
+
+async function buildNotice(PDFLib, st, opt, doc) {
+  const { StandardFonts, rgb } = PDFLib;
+  const R = await doc.embedFont(StandardFonts.Helvetica), B = await doc.embedFont(StandardFonts.HelveticaBold);
+  const page = doc.addPage([W, H]); let y = H - 60; const red = rgb(0.7, 0.21, 0.12);
+  const text = (t, x, yy, f = R, s = 11, c = rgb(0, 0, 0)) => page.drawText(safe(t), { x, y: yy, font: f, size: s, color: c });
+  const center = (t, yy, f, s, c) => text(t, W / 2 - f.widthOfTextAtSize(safe(t), s) / 2, yy, f, s, c);
+  center("Seaview Academy Online Program", y, B, 14); y -= 20;
+  center("Notice: Limit Reached", y, B, 14, red); y -= 36;
+  for (const [l, v] of [["Student Name:", st.name], ["Grade:", st.grade], ["Month of:", opt.month]]) { text(l, M, y, B); text(v || "", M + B.widthOfTextAtSize(l, 11) + 6, y); y -= 20; }
+  y -= 14; const h = 260;
+  page.drawRectangle({ x: M, y: y - h, width: W - 2 * M, height: h, borderColor: red, borderWidth: 1 });
+  if (opt.fillable) fillBox(doc, page, "Notice", st.notice || defaultNotice(st), { x: M + 2, y: y - h + 2, width: W - 2 * M - 4, height: h - 4 }, R, 11);
+  else wrap(st.notice || defaultNotice(st), R, 11, W - 2 * M - 16).forEach((l, j) => text(l, M + 8, y - 16 - j * 15));
+  y -= h + 50;
+  for (const l of ["Certificated Teacher Signature:", "Student Signature (as available):", "Parent / Guardian Signature:"]) { const lw = B.widthOfTextAtSize(l, 11); text(l, M, y, B); page.drawLine({ start: { x: M + lw + 6, y: y - 2 }, end: { x: W - M, y: y - 2 }, thickness: 0.8 }); y -= 32; }
+}
+
+// One PDF per student: notice (when a limit is reached), Intervention Plan (when not satisfactory), then the WSLP.
+export async function buildStudentWslp(PDFLib, st, opt) {
+  const doc = await PDFLib.PDFDocument.create();
+  const title = wslpOnlyFileName(st, opt.month).replace(/\.pdf$/, "");
+  doc.setTitle(title); doc.setAuthor("Seaview Academy");
+  doc.setSubject(`Written Student Learning Plan${st.satisfactory ? "" : ` and Intervention Plan ${st.ipCount}`}, ${opt.month}`);
+  doc.setKeywords([`WSLP updated ${opt.month}`, st.satisfactory ? "Satisfactory" : `Intervention Plan ${st.ipCount}`]);
+  if (limitReasons(st).length) await buildNotice(PDFLib, st, opt, doc);
+  if (!st.satisfactory) await buildIntervention(PDFLib, st, opt, doc);
+  await buildWslp(PDFLib, st, { ...opt, noEmail: true, revisionRecord: !!st.include, revised: !!st.include }, doc);
+  return doc.save();
+}
+
+export async function buildWslpIpSummary(PDFLib, students, flags, opt) {
+  const k = await pdfKit(PDFLib, `WSLP and Intervention Summary - ${opt.month}`);
+  k.title(`WSLP and Intervention Summary - ${opt.month}`, [opt.teacher && `Teacher: ${opt.teacher}`, `${students.length} students`].filter(Boolean).join("   |   "));
+  const lim = students.filter(s => limitReasons(s).length);
+  k.heading("Limit reached (notice added)", k.red);
+  if (!lim.length) k.write("No student has reached 3 absences or a third consecutive Intervention Plan.");
+  else k.table([0.25, 0.75], ["Student", "Why"], lim.map(s => [s.name, limitReasons(s).join("; ")]));
+  const ip = students.filter(s => !s.satisfactory);
+  k.heading("Intervention Plans this month", k.red);
+  if (!ip.length) k.write("None: every student is making satisfactory progress.");
+  else k.table([0.3, 0.15, 0.55], ["Student", "Plan number", "Strategies"], ip.map(s => [s.name, String(s.ipCount), STRATEGIES.filter(([x]) => s.plan.strategies.has(x)).map(([, t]) => t).join("; ") || "None chosen"]));
+  k.heading("All students");
+  k.table([0.28, 0.14, 0.14, 0.2, 0.24], ["Student", "Satisfactory", "IP number", "Absences (year)", "WSLP revised"], students.map(s => [s.name, s.satisfactory ? "Yes" : "No", s.satisfactory ? "-" : String(s.ipCount), String((s.absences || []).length), s.include ? "Yes" : "No"]));
+  const notes = [...flags, ...students.flatMap(wslpWarnings)];
+  k.heading("Notes to check");
+  if (!notes.length) k.write("Nothing else to check.");
+  for (const n of notes) k.write("- " + n, k.R, 9.5);
+  return k.doc.save();
 }
