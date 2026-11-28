@@ -52,7 +52,8 @@ The WSLP is a plan for the whole school year. It is revised only when a student'
 | Course changes | Unticked course = Removed (dated with the revision date). "Added now" = Added, with its start date. Everything else = Continuing. |
 | Course list | Semester 1 page for September to January, Semester 2 page for February to June (the teacher can switch). First six courses on the form, the rest on a continuation page. |
 | CEDARS code | Taken from the end of the Edgenuity course name when present (e.g. `WA04101`); otherwise the teacher types it. Every course needs one. |
-| Credit / teacher / weekly hours | 0.5 credit, the teacher's name and 5 hours per course by default, all editable. Estimated Weekly Hours = total of the courses on the plan. |
+| Credit / teacher / weekly hours | 0.5 credit, the teacher's name and 5 hours per course by default, all editable. The revision record shows only the total estimated weekly hours for all courses, in its heading. |
+| Description / text | Every Edgenuity course: Required Course Description/Syllabus = "See Program of Studies" (linked to the district Program of Studies); Text Used for Course = "Edgenuity Online". |
 | Standards | "Meets WA learning standards" and "Meets district graduation requirements" default to Yes per course; untick when a course does not. |
 | Semester grade column | Blank unless "Fill in semester grades" is ticked (end of semester). |
 | Birthdate | Never filled in (birthdates are not copied from Skyward). |

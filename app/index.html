@@ -850,6 +850,7 @@ const WT = {
   totalRow: { 1: [427, 469], 2: [426, 468] },
   cols: { 1: [39, 147, 216, 263, 309, 408, 528, 597, 670, 750], 2: [39, 147, 216, 263, 309, 408, 528, 599, 665, 746] },
 };
+const PROGRAM_OF_STUDIES = "https://docs.google.com/document/u/0/d/1bX4qK-oNErCZ7pbsLUD4io0L1sE9RusyWF08BA_gRfU/edit";
 const DEFAULT_REASON = "Change to the student's academic schedule based on the student's academic needs.";
 
 function semesterFor(month) {         // "November 2026" -> 1, "March 2027" -> 2
@@ -917,37 +918,47 @@ async function buildWslp(PDFLib, st, opt) {
   center("SEAVIEW ACADEMY ONLINE PROGRAM", LW / 2, y - 11, B, 11); y -= 15;
   center(`WRITTEN STUDENT LEARNING PLAN ${opt.schoolYear ? opt.schoolYear + " " : ""}: REVISION RECORD`.replace(" :", ":"), LW / 2, y - 11, B, 11); y -= 24;
   pair("Student:", st.name, M2); pair("Grade:", st.grade, M2 + 300); pair("Plan dates:", `${opt.planStart || ""} to ${opt.planEnd || ""}`, M2 + 470); y -= 15;
-  pair("Certificated Teacher:", opt.teacher, M2); pair("Revision date:", opt.revDate, M2 + 300); pair("Course list:", `Semester ${sem}`, M2 + 470); y -= 18;
+  pair("Certificated Teacher:", opt.teacher, M2); pair("Revision date:", opt.revDate, M2 + 300); pair("Course list:", `Semester ${sem}`, M2 + 470); y -= 15;
+  pair("Total estimated weekly hours (all courses):", String(ch.total), M2); y -= 18;
   text("Reason for revision:", M2, y - 10, B, 10); y -= 14; para(st.reason || DEFAULT_REASON, R, 10, M2 + 8, CW - 16, 13.5); y -= 6;
 
   // Course table: every course on the plan after this revision, plus removed courses
-  const cols = [222, 70, 44, 120, 64, 56, 68, 68], xs = cols.reduce((a, w, i) => (a.push(a[i] + w), a), [M2]);
-  const head = ["Course (CEDARS name)", "CEDARS code", "Credit", "Certificated teacher", "Change", "Est. weekly hours", "Meets WA learning standards", "Meets district grad. requirements"];
+  const links = [];   // [x, yTop, w, h] in scratch coordinates, turned into clickable links later
+  const cols = [168, 58, 38, 100, 66, 98, 74, 55, 55], xs = cols.reduce((a, w, i) => (a.push(a[i] + w), a), [M2]);
+  const head = ["Course (CEDARS name)", "CEDARS code", "Credit", "Certificated teacher", "Change", "Required Course Description/Syllabus", "Text Used for Course", "Meets WA learning standards", "Meets district grad. requirements"];
   const rowBox = h => { for (let i = 0; i < cols.length; i++) page.drawRectangle({ x: xs[i], y: y - h, width: cols[i], height: h, borderColor: black, borderWidth: 0.6 }); };
   const HH = 36; rowBox(HH);
   head.forEach((t, i) => { const ls = wrap(t, B, 8, cols[i] - 6), y0 = y - (HH - ls.length * 9) / 2 - 7; ls.forEach((l, j) => (i ? center(l, xs[i] + cols[i] / 2, y0 - j * 9, B, 8) : text(l, xs[0] + 5, y0, B, 8))); });
   y -= HH;
-  const row = (vals, f = R) => {
-    const nl = wrap(vals[0], f, 9, cols[0] - 10), h = Math.max(18, 6 + nl.length * 11);
+  const linkBlue = rgb(0.07, 0.33, 0.8);
+  const row = (vals, f = R, edg = false) => {
+    const nl = wrap(vals[0], f, 9, cols[0] - 10), h = Math.max(24, 6 + nl.length * 11);
     rowBox(h); const mid = y - h / 2 - 3;
     nl.forEach((l, j) => text(l, xs[0] + 5, mid + (nl.length - 1) * 5.5 - j * 11, f, 9));
     vals.slice(1).forEach((t, i) => { const w = cols[i + 1] - 6; let z = 9; while (z > 6 && R.widthOfTextAtSize(safe(t), z) > w) z -= 0.25; center(t, xs[i + 1] + cols[i + 1] / 2, mid, R, z); });
+    if (edg) {
+      const cx = xs[5] + cols[5] / 2, w1 = R.widthOfTextAtSize("See ", 8.5), w2 = R.widthOfTextAtSize("Program of Studies", 8.5), x0 = cx - (w1 + w2) / 2;
+      text("See ", x0, mid, R, 8.5); text("Program of Studies", x0 + w1, mid, R, 8.5, linkBlue);
+      page.drawLine({ start: { x: x0 + w1, y: mid - 1.5 }, end: { x: x0 + w1 + w2, y: mid - 1.5 }, thickness: 0.5, color: linkBlue });
+      links.push([x0 + w1, mid - 3, w2, 12]);
+      center("Edgenuity Online", xs[6] + cols[6] / 2, mid, R, 8.5);
+    }
     y -= h;
   };
-  for (const r of kept) row([r.course, r.code || "", String(r.credit ?? ""), r.teacher || "", r.added ? `Added ${r.effective || opt.revDate || ""}`.trim() : "Continuing", String(r.hours), yn(r.standards), yn(r.gradReq)]);
-  for (const r of ch.removed) row([r.course, r.code || "", "", "", `Removed ${opt.revDate || ""}`.trim(), "0", "", ""], I);
-  if (!kept.length && !ch.removed.length) row(["No courses on this plan.", "", "", "", "", "", "", ""], I);
-  rowBox(18); text("Total estimated weekly instructional hours", xs[0] + 5, y - 12, B, 9); center(String(ch.total), xs[5] + cols[5] / 2, y - 12, B, 9.5); y -= 24;
+  for (const r of kept) row([r.course, r.code || "", String(r.credit ?? ""), r.teacher || "", r.added ? `Added ${r.effective || opt.revDate || ""}`.trim() : "Continuing", "", "", yn(r.standards), yn(r.gradReq)], R, true);
+  for (const r of ch.removed) row([r.course, r.code || "", "", "", `Removed ${opt.revDate || ""}`.trim(), "", "", "", ""], I);
+  if (!kept.length && !ch.removed.length) row(["No courses on this plan.", "", "", "", "", "", "", "", ""], I);
+  y -= 8;
 
   // WAC 392-550-025(1)(d) items the district form covers only in general terms
   text("This plan, as revised, includes (WAC 392-550-025(1)(d)):", M2, y - 10, B, 10); y -= 15;
   const items = [
     `Beginning and ending dates: the plan runs ${opt.planStart || "____"} to ${opt.planEnd || "____"}; each course's due date is on the course list; added courses begin on the date shown above.`,
-    `Estimated average weekly hours: ${ch.total} hours per school week (course list and table above).`,
+    `Estimated average weekly hours: ${ch.total} hours per school week in total for all courses (shown at the top).`,
     `Weekly contact: direct personal contact with the certificated teacher at least once each school week, as described on the plan's first page.`,
-    `Course descriptions, learning goals, performance objectives and completion requirements: the Edgenuity course syllabus and the district Program of Studies for each course listed.`,
+    `Course descriptions, learning goals, performance objectives and completion requirements: the district Program of Studies and the Edgenuity course syllabus for each course (Required Course Description/Syllabus column).`,
     `Certificated teacher responsible for each course: listed for each course above.`,
-    `Instructional materials: Edgenuity Online${opt.materials ? "; " + opt.materials : ""}, plus any textbooks or materials the certificated teacher lists on the course list.`,
+    `Instructional materials: Edgenuity Online for each course (Text Used for Course column)${opt.materials ? "; " + opt.materials : ""}, plus any textbooks or materials the certificated teacher lists on the course list.`,
     `Timelines and methods for evaluating progress: weekly review and a monthly progress evaluation by the certificated teacher (Monthly Progress Report), as described on the plan's first page.`,
     `Whether each course meets Washington State K-12 Learning Standards and district graduation requirements: shown for each course above.`,
   ];
@@ -963,7 +974,13 @@ async function buildWslp(PDFLib, st, opt) {
   const used = TALL - y, scale = Math.min(1, LH / used);
   const sdoc = await PDFDocument.load(await scratch.save());   // finalises fonts before embedding
   const form = await doc.embedPage(sdoc.getPage(0), { left: 0, bottom: y, right: LW, top: TALL });
-  doc.addPage([LW, LH]).drawPage(form, { x: (LW - LW * scale) / 2, y: LH - used * scale, width: LW * scale, height: used * scale });
+  const p1 = doc.addPage([LW, LH]), ox = (LW - LW * scale) / 2, oy = LH - used * scale;
+  p1.drawPage(form, { x: ox, y: oy, width: LW * scale, height: used * scale });
+  const annots = links.map(([x, yb, w, h]) => doc.context.register(doc.context.obj({
+    Type: "Annot", Subtype: "Link", Border: [0, 0, 0],
+    Rect: [ox + x * scale, oy + (yb - y) * scale, ox + (x + w) * scale, oy + (yb - y + h) * scale],
+    A: { Type: "Action", S: "URI", URI: PDFLib.PDFString.of(PROGRAM_OF_STUDIES) } })));
+  if (annots.length) p1.node.set(PDFLib.PDFName.of("Annots"), doc.context.obj(annots));
   R = await doc.embedFont(StandardFonts.Helvetica); B = await doc.embedFont(StandardFonts.HelveticaBold);
 
   // ---------- Pages 2-4: the district WSLP template, filled in ----------
@@ -1061,7 +1078,7 @@ async function buildWslpSummary(PDFLib, students, globalFlags, opt) {
   return k.doc.save();
 }
 
-return { CONCERNS, readPdf, looksLikeSkyward, looksLikeEdgenuity, parseEdgenuity, parseSkyward, letter, cleanCourse, cedarsCode, applyGrade, combine, proposeChecks, formatDates, draftComment, claudePrompt, buildReport, pdfText, verifyText, fileName, studentStats, buildSummary, buildEmailList, DOC_LABEL, DEFAULT_REASON, semesterFor, wslpFileName, prepareWslp, wslpChanges, buildWslp, verifyWslpText, wslpWarnings, buildWslpSummary };
+return { CONCERNS, readPdf, looksLikeSkyward, looksLikeEdgenuity, parseEdgenuity, parseSkyward, letter, cleanCourse, cedarsCode, applyGrade, combine, proposeChecks, formatDates, draftComment, claudePrompt, buildReport, pdfText, verifyText, fileName, studentStats, buildSummary, buildEmailList, DOC_LABEL, PROGRAM_OF_STUDIES, DEFAULT_REASON, semesterFor, wslpFileName, prepareWslp, wslpChanges, buildWslp, verifyWslpText, wslpWarnings, buildWslpSummary };
 })();
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {

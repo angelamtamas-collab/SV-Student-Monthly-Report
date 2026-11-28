@@ -16,9 +16,10 @@ added (with their start dates), and check CEDARS codes, teachers, credits and we
 
 Each PDF is titled and named **`Updated WLSP <Month Year> <Student Name>.pdf`** and has:
 1. **Revision Record**: email block (subject `SV - WLSP - Updated Written Student Learning Plan`),
-   plan dates, revision date, reason for revision, every course with its change (Continuing, Added with
-   start date, Removed), CEDARS code, credit, teacher, weekly hours, and whether it meets Washington
-   learning standards and district graduation requirements, a checklist of the WAC 392-550-025(1)(d)
+   plan dates, revision date, total estimated weekly hours for all courses, reason for revision, every
+   course with its change (Continuing, Added with start date, Removed), CEDARS code, credit, teacher,
+   Required Course Description/Syllabus ("See Program of Studies", linked), Text Used for Course
+   ("Edgenuity Online"), and whether it meets Washington learning standards and district graduation requirements, a checklist of the WAC 392-550-025(1)(d)
    elements, and teacher, student and guardian signature lines.
 2. **The district WSLP form, filled in**: student, grade, teacher, full school email, total weekly hours,
    revision/meeting date, and the Semester 1 or Semester 2 course list. Semester grades are filled only
