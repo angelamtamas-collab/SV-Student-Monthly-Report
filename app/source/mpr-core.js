@@ -627,7 +627,8 @@ export function prepareWslp(st, o = {}) {
     if (r.gradReq === undefined) r.gradReq = true;       // meets district graduation requirements
   }
   if (st.include === undefined) st.include = true;
-  if (st.startDate === undefined) st.startDate = "";      // rolling enrollment: typed by the teacher, never filled in or changed here
+  if (st.startDate === undefined) st.startDate = "";
+  if (st.sem1 === undefined) st.sem1 = [];   // Semester 1 courses, used once Semester 2 starts (carried from earlier WSLPs or typed)      // rolling enrollment: typed by the teacher, never filled in or changed here
   if (st.reason === undefined) st.reason = o.reason || DEFAULT_REASON;
   if (st.removedText === undefined) st.removedText = "";
 }
@@ -652,6 +653,8 @@ export async function buildWslp(PDFLib, st, opt) {
   const ch = wslpChanges(st, opt.revDate), kept = ch.kept;
   const sem = opt.semester || semesterFor(opt.month);
   const yn = v => v ? "Yes" : "No";
+  const gradeText = r => opt.fillGrades && r.started ? `${r.letter} ${r.actual.toFixed(1)}%` : "";
+  const sem1 = sem === 2 ? (st.sem1 || []).filter(e => e.course && e.course.trim()) : [];
 
   // ---------- Page 1: Revision Record ----------
   // Drawn on a tall scratch page, then placed on one landscape page (scaled down only if it is long).
@@ -678,7 +681,7 @@ export async function buildWslp(PDFLib, st, opt) {
   center(`WRITTEN STUDENT LEARNING PLAN ${opt.schoolYear ? opt.schoolYear + " " : ""}: REVISION RECORD`.replace(" :", ":"), LW / 2, y - 11, B, 11); y -= 24;
   pair("Student:", st.name, M2); pair("Grade:", st.grade, M2 + 300); pair("Plan dates:", `${st.startDate || "____"} to ${opt.planEnd || ""}`, M2 + 470); y -= 15;
   pair("Certificated Teacher:", opt.teacher, M2); pair("Revision date:", opt.revDate, M2 + 300); pair("Course list:", `Semester ${sem}`, M2 + 470); y -= 15;
-  pair("Total estimated weekly hours (all courses):", String(ch.total), M2); y -= 18;
+  pair(`Total estimated weekly hours (all Semester ${sem} courses):`, String(ch.total), M2); y -= 18;
   text("Reason for revision:", M2, y - 10, B, 10); y -= 14; para(st.reason || DEFAULT_REASON, R, 10, M2 + 8, CW - 16, 13.5); y -= 6;
 
   // Course table: every course on the plan after this revision, plus removed courses
@@ -704,6 +707,13 @@ export async function buildWslp(PDFLib, st, opt) {
     }
     y -= h;
   };
+  const groupRow = label => { page.drawRectangle({ x: M2, y: y - 16, width: CW, height: 16, color: rgb(0.89, 0.94, 0.96), borderColor: black, borderWidth: 0.6 }); text(label, M2 + 5, y - 11.5, B, 9); y -= 16; };
+  if (sem === 2) {
+    groupRow("SEMESTER 1 COURSES");
+    for (const e of sem1) row([e.course, e.code || "", String(e.credit ?? ""), e.teacher || "", e.grade ? `Sem 1 grade: ${e.grade}` : "Semester 1", "", "", yn(e.standards !== false), yn(e.gradReq !== false)], R, true);
+    if (!sem1.length) row(["Semester 1 courses not entered.", "", "", "", "", "", "", "", ""], I);
+    groupRow("SEMESTER 2 COURSES");
+  }
   for (const r of kept) row([r.course, r.code || "", String(r.credit ?? ""), r.teacher || "", r.added ? (r.effective ? `Added ${r.effective}` : "Added") : "Continuing", "", "", yn(r.standards), yn(r.gradReq)], R, true);
   for (const r of ch.removed) row([r.course, r.code || "", "", "", `Removed ${opt.revDate || ""}`.trim(), "", "", "", ""], I);
   if (!kept.length && !ch.removed.length) row(["No courses on this plan.", "", "", "", "", "", "", "", ""], I);
@@ -761,6 +771,7 @@ export async function buildWslp(PDFLib, st, opt) {
     if (opt.revDate) T(opt.revDate, 614, 138.5, R, 9.5);
     // Birthdate is intentionally left blank: birthdates are never copied from Skyward.
   }
+  // items: { course, code, credit, teacher, hours, grade }
   const fillTable = (p, s, list) => {
     const rows = WT.rowsSem[s], xs = WT.cols[s];
     const C = (i, t, tt, f = R, sz = 8.5) => { const z = fit(t, f, sz, xs[i + 1] - xs[i] - 6); p.drawText(safe(t), { x: (xs[i] + xs[i + 1]) / 2 - f.widthOfTextAtSize(safe(t), z) / 2, y: top(tt), font: f, size: z, color: blue }); };
@@ -771,26 +782,30 @@ export async function buildWslp(PDFLib, st, opt) {
       C(1, r.code || "", mid + 3); C(2, String(r.credit ?? ""), mid + 3);
       const tl = wrap(r.teacher || "", R, 8, xs[5] - xs[4] - 6).slice(0, 2);
       tl.forEach((l, j) => C(4, l, mid - (tl.length - 1) * 4.75 + j * 9.5 + 3, R, 8));
-      if (opt.fillGrades && r.started) C(7, `${r.letter} ${r.actual.toFixed(1)}%`, mid + 3, B, 8.5);
+      if (r.grade) C(7, r.grade, mid + 3, B, 8.5);
       p.drawRectangle({ x: xs[8] + 1.5, y: top(t1 - 1.5), width: xs[9] - xs[8] - 3, height: t1 - t0 - 3, color: white });   // replace the printed "5"
-      C(8, String(r.hours), mid + 4, R, 11);
+      C(8, String(r.hours ?? ""), mid + 4, R, 11);
     });
     const [a, b] = WT.totalRow[s];
     C(8, String(hoursOf(list.slice(0, 6))), (a + b) / 2 + 4, B, 11);
   };
-  fillTable(tpages[sem], sem, kept);   // tpages[1] = semester 1, tpages[2] = semester 2
-
-  // More than six courses: continue the list on an extra page.
-  if (kept.length > 6) {
+  // More than six courses in a semester: continue the list on an extra page.
+  const overflow = (s, list) => {
+    if (list.length <= 6) return;
     const p = doc.addPage([LW, LH]); let yy = LH - 50;
-    p.drawText(safe(`LIST OF COURSES - SEMESTER ${sem} (continued): ${st.name}`), { x: 40, y: yy, font: B, size: 11 }); yy -= 22;
-    const h2 = ["Course Title", "Course Code (CEDARS)", "Credit", "Certificated Teacher", "Est. Weekly Hours"], cx = [40, 320, 440, 500, 700];
+    p.drawText(safe(`LIST OF COURSES - SEMESTER ${s} (continued): ${st.name}`), { x: 40, y: yy, font: B, size: 11 }); yy -= 22;
+    const h2 = ["Course Title", "Course Code (CEDARS)", "Credit", "Certificated Teacher", `Semester ${s} Grade`, "Est. Weekly Hours"], cx = [40, 300, 410, 460, 620, 710];
     h2.forEach((t, i) => p.drawText(t, { x: cx[i], y: yy, font: B, size: 8.5 })); yy -= 16;
-    for (const r of kept.slice(6)) {
-      [r.course, r.code || "", String(r.credit ?? ""), r.teacher || "", String(r.hours)].forEach((t, i) => p.drawText(safe(t), { x: cx[i], y: yy, font: R, size: 8.5, color: blue }));
+    for (const r of list.slice(6)) {
+      [r.course, r.code || "", String(r.credit ?? ""), r.teacher || "", r.grade || "", String(r.hours ?? "")].forEach((t, i) => p.drawText(safe(t), { x: cx[i], y: yy, font: R, size: 8.5, color: blue }));
       yy -= 16;
     }
-  }
+  };
+  const current = kept.map(r => ({ course: r.course, code: r.code, credit: r.credit, teacher: r.teacher, hours: r.hours, grade: gradeText(r) }));
+  if (sem === 2) { fillTable(tpages[1], 1, sem1); fillTable(tpages[2], 2, current); }   // both terms of the year
+  else fillTable(tpages[1], 1, current);
+  if (sem === 2) overflow(1, sem1);
+  overflow(sem, current);
   return doc.save();
 }
 
@@ -799,7 +814,11 @@ function wslpData(st, opt) {
   return { v: 1, name: st.name, key: st.key, startDate: st.startDate || "", revDate: opt.revDate || "", month: opt.month,
     courses: st.courses.filter(r => r.keep).map(r => ({ course: r.course, code: r.code || "", credit: String(r.credit ?? ""), teacher: r.teacher || "",
       hours: Number(r.hours) || 0, standards: !!r.standards, gradReq: !!r.gradReq, effective: r.effective || "" })),
-    removed: st.courses.filter(r => !r.keep).map(r => r.course) };
+    removed: st.courses.filter(r => !r.keep).map(r => r.course), semester: opt.semester || semesterFor(opt.month),
+    // Semester 1 course list, carried into every Semester 2 revision
+    sem1: (opt.semester || semesterFor(opt.month)) === 2 ? (st.sem1 || []).filter(e => e.course && e.course.trim())
+      : st.courses.filter(r => r.keep).map(r => ({ course: r.course, code: r.code || "", credit: String(r.credit ?? ""), teacher: r.teacher || "", hours: Number(r.hours) || 0,
+          standards: !!r.standards, gradReq: !!r.gradReq, grade: opt.fillGrades && r.started ? `${r.letter} ${r.actual.toFixed(1)}%` : "" })) };
 }
 const NAME_FROM_TITLE = /^Updated\s+\S+\s+[A-Za-z]+\s+\d{4}\s+(.+)$/;
 // Reads one earlier "Updated WLSP ..." PDF. Returns null when it is not one.
@@ -822,9 +841,15 @@ export function mergePrevious(map, d) {
   if (!old || usTime(d.revDate) >= usTime(old.revDate)) map.set(k, d);
 }
 // Fill a student's blanks from an earlier WSLP. Never replaces a start date or anything already typed.
-export function applyPrevious(st, d) {
+export function applyPrevious(st, d, semester = 1) {
   if (!d) return false;
   if (!st.startDate && d.startDate) st.startDate = d.startDate;
+  // Semester 2: bring forward the Semester 1 course list (only if none has been entered yet).
+  if (semester === 2 && !(st.sem1 || []).some(e => e.course)) {
+    const src = d.sem1 && d.sem1.length ? d.sem1 : ((d.semester || 1) === 1 ? (d.courses || []) : []);
+    st.sem1 = src.map(c => ({ course: c.course, code: c.code || "", credit: String(c.credit ?? ""), teacher: c.teacher || "", hours: Number(c.hours) || 0,
+      standards: c.standards !== false, gradReq: c.gradReq !== false, grade: c.grade || "" }));
+  }
   const byName = new Map((d.courses || []).map(c => [c.course.toLowerCase(), c]));
   const dropped = new Set((d.removed || []).map(c => c.toLowerCase()));
   for (const r of st.courses) if (dropped.has(r.course.toLowerCase()) && !r.edited && !byName.has(r.course.toLowerCase())) { r.keep = false; r.droppedBefore = true; }
@@ -856,6 +881,7 @@ export function wslpWarnings(st) {
   const w = [], kept = st.courses.filter(r => r.keep);
   if (!kept.length) w.push(`${st.name}: no courses on the plan`);
   if (!st.startDate) w.push(`${st.name}: no start date entered`);
+  if (st.semNow === 2 && !(st.sem1 || []).some(e => e.course && e.course.trim())) w.push(`${st.name}: no Semester 1 courses (import an earlier WSLP or add them)`);
   for (const r of kept) if (r.added && !r.effective) w.push(`${st.name}: ${r.course} is added but has no start date`);
   for (const r of kept) {
     if (!r.code) w.push(`${st.name}: ${r.course} has no CEDARS code`);

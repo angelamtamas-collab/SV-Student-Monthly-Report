@@ -13,6 +13,8 @@ plans stay on the Monthly Progress Report (MPR Maker, in the SV-MPR-pilot reposi
 
 Students enroll on a rolling basis, so you type each student's start date once; the app never fills it in or changes it.
 Next time, drop the earlier updated WSLPs (PDFs or the .zip) into step 1 and every start date carries forward.
+Once Semester 2 starts, each WSLP shows both terms: the Semester 1 courses (carried forward from the earlier WSLPs, with final grades) and the Semester 2 courses from Edgenuity.
+At the end of Semester 1, build with "Fill in semester grades" ticked so the final grades carry into Semester 2.
 You choose which students' plans are changing, untick courses that were dropped, tick courses that were
 added (with their start dates), and check CEDARS codes, teachers, credits and weekly hours.
 

@@ -29,13 +29,14 @@ let downloads = null, dirty = false;
   if (!$("reason").value) $("reason").value = core.DEFAULT_REASON;
   try { const saved = JSON.parse(localStorage.getItem("wslp-teacher") || "{}"); if (saved.name) $("tname").value = saved.name; if (saved.last) $("tlast").value = saved.last; } catch (e) {}
   for (const id of ["tname", "tlast", "month", "taken"]) $(id).addEventListener("input", step1);
-  $("month").addEventListener("input", () => { $("semester").value = String(core.semesterFor($("month").value)); });
+  $("month").addEventListener("input", () => { $("semester").value = String(core.semesterFor($("month").value)); semesterChanged(); });
+  $("semester").addEventListener("change", semesterChanged);
   // The month in every title is the month of the revision date.
   const syncMonth = () => {
     const v = $("evaldate").value; if (!v) return;
     const [y, m] = v.split("-"), label = `${MONTHS[+m - 1]} ${y}`;
     if (![...sel.options].some(o => o.value === label)) sel.append(el("option", { value: label, text: label }));
-    sel.value = label; $("semester").value = String(core.semesterFor(label)); step1();
+    sel.value = label; $("semester").value = String(core.semesterFor(label)); semesterChanged(); step1();
   };
   $("evaldate").addEventListener("change", syncMonth); syncMonth();
   $("semester").value = String(core.semesterFor($("month").value));
@@ -50,6 +51,13 @@ function step1() {
   const ok = !!last;
   mark(1, ok); enable("s2", ok); enable("s3", ok);
   refreshBuild();
+}
+function semNow() { return Number($("semester").value) || 1; }
+// Switching to Semester 2 brings forward each student's Semester 1 courses from the imported WSLPs.
+function semesterChanged() {
+  if (!state.students.length) return;
+  for (const st of state.students) { st.semNow = semNow(); core.applyPrevious(st, state.previous.get(st.name.toLowerCase()), semNow()); }
+  renderReview();
 }
 function monthName() { return $("month").value.split(" ")[0]; }
 function folderName() { return `${core.DOC_LABEL} DV ${$("tlast").value.trim()} ${$("month").value}`; }
@@ -136,7 +144,7 @@ async function importPrevious(files) {
     } else await handle(f.name, bytes);
   }
   let applied = 0;
-  for (const st of state.students) if (core.applyPrevious(st, state.previous.get(st.name.toLowerCase()))) { applied++; st.rerender && st.rerender(); }
+  for (const st of state.students) if (core.applyPrevious(st, state.previous.get(st.name.toLowerCase()), semNow())) { applied++; st.rerender && st.rerender(); }
   const withDates = [...state.previous.values()].filter(d => d.startDate).length;
   const msg = `Read ${read} earlier WSLP(s) for ${state.previous.size} student(s); ${withDates} have start dates.` + (skipped ? ` ${skipped} file(s) were not updated WSLPs and were skipped.` : "") +
     (state.students.length ? ` Filled in ${applied} student(s) below.` : " They will be filled in when you upload this month's exports.");
@@ -151,13 +159,14 @@ function combine() {
   for (const s of students) {
     const old = prev.get(s.key);
     if (old) {   // re-uploading a file keeps everything typed so far, including start dates
-      s.include = old.include; s.reason = old.reason; s.reasonEdited = old.reasonEdited; s.removedText = old.removedText; s.startDate = old.startDate;
+      s.include = old.include; s.reason = old.reason; s.reasonEdited = old.reasonEdited; s.removedText = old.removedText; s.startDate = old.startDate; s.sem1 = old.sem1;
       const oc = new Map(old.courses.map(r => [r.course, r]));
       for (const r of s.courses) { const o = oc.get(r.course); if (o) for (const k of ["keep", "code", "credit", "teacher", "teacherEdited", "hours", "added", "effective", "standards", "gradReq", "edited"]) r[k] = o[k]; }
       s.imported = old.imported;
     }
     core.prepareWslp(s, { teacher: $("tname").value.trim(), reason: $("reason").value.trim() });
-    core.applyPrevious(s, state.previous.get(s.name.toLowerCase()));
+    s.semNow = semNow();
+    core.applyPrevious(s, state.previous.get(s.name.toLowerCase()), semNow());
     s.flags = s.flags.map(f => f.replace("leave it off the report", "leave it off the plan"));
   }
   for (let k = 0; k < flags.length; k++) flags[k] = flags[k].replace("no report will be made", "no WSLP will be made");
@@ -200,6 +209,21 @@ function card(st) {
     body.append(el("div", { class: "startrow" }, el("label", { class: "f", for: "sd-" + st.key, text: "Student's WSLP start date (enrollment date, typed by you)" }),
       el("input", { type: "date", id: "sd-" + st.key, class: "datein", value: isoDate(st.startDate), onchange: e => { st.startDate = usFromIso(e.target.value); refreshChips(); } }),
       el("p", { class: "mini", text: "Rolling enrollment: type the date this student's plan started. The app never fills in or changes it; it prints on the revision record and replaces the printed 9/3/2026 on the district form." })));
+    if (st.semNow === 2) {
+      const s1 = st.sem1;
+      const inp = (e, key, label, cls, type = "text") => el("td", {}, el("input", { type, class: cls, value: e[key] ?? "", "aria-label": "Semester 1 " + label, oninput: ev => { e[key] = type === "number" ? Number(ev.target.value) : ev.target.value; refreshChips(); } }));
+      const rows1 = s1.map((e, i) => el("tr", {},
+        inp(e, "course", "course", "coursein"), inp(e, "code", "CEDARS code", "codein"), inp(e, "credit", "credit", "creditin"), inp(e, "teacher", "teacher", "teacherin"),
+        inp(e, "grade", "grade", "codein"), inp(e, "hours", "weekly hours", "hoursin", "number"),
+        el("td", {}, el("button", { type: "button", class: "ghost small", onclick: () => { s1.splice(i, 1); build(); refreshChips(); } }, "Remove"))));
+      body.append(el("h3", { class: "semhead", text: "Semester 1 courses" }),
+        el("p", { class: "mini", text: s1.length ? "Carried forward from the earlier WSLP. Check them and add the final Semester 1 grades." : "None yet. Import last semester's updated WSLPs in step 1, or add them here." }),
+        el("div", { class: "scroll" }, el("table", { class: "courses wslp" },
+          el("thead", {}, el("tr", {}, ["Course", "CEDARS code", "Credit", "Certificated teacher", "Sem 1 grade", "Hrs/week", ""].map(h => el("th", { text: h })))),
+          el("tbody", {}, rows1))),
+        el("div", { class: "toolbar" }, el("button", { type: "button", class: "ghost", onclick: () => { s1.push({ course: "", code: "", credit: "0.5", teacher: $("tname").value.trim(), hours: 5, standards: true, gradReq: true, grade: "" }); build(); } }, "Add a Semester 1 course")),
+        el("h3", { class: "semhead", text: "Semester 2 courses (from Edgenuity)" }));
+    }
     const field = (r, key, label, cls, type = "text", onEdit) => el("td", {}, el("input", { type, class: cls, value: r[key] ?? "", "aria-label": label + " for " + r.course, oninput: e => { r[key] = e.target.value; r.edited = true; onEdit && onEdit(); refreshChips(); } }));
     const tick = (r, key, label, after) => el("td", {}, el("input", { type: "checkbox", checked: !!r[key], "aria-label": label + " for " + r.course, onchange: e => { r[key] = e.target.checked; after ? after() : refreshChips(); } }));
     const rows = st.courses.map(r => el("tr", { class: r.keep ? "" : "removed" },
@@ -215,7 +239,7 @@ function card(st) {
     body.append(el("div", { class: "scroll" }, el("table", { class: "courses wslp" },
       el("thead", {}, el("tr", {}, ["On plan", "Course", "CEDARS code", "Credit", "Certificated teacher", "Hrs/week", "Added now", "Start date", "WA standards", "Grad req."].map(h => el("th", { text: h })))),
       el("tbody", {}, rows))),
-      el("p", { class: "mini", text: "Untick On plan for a course the student is dropping: it is listed as Removed on the revision record. Tick Added now for a new course and set its start date. The first six courses fill the Semester " + $("semester").value + " list on the district form." }));
+      el("p", { class: "mini", text: "Untick On plan for a course the student is dropping: it is listed as Removed on the revision record. Tick Added now for a new course and set its start date. " + (st.semNow === 2 ? "These fill the Semester 2 list on the district form; the Semester 1 courses above fill the Semester 1 list." : "The first six courses fill the Semester 1 list on the district form.") }));
     const removed = el("textarea", { class: "short", id: "rm-" + st.key, placeholder: "Other courses removed from the plan that are no longer in Edgenuity, one per line", oninput: e => { st.removedText = e.target.value; refreshChips(); } });
     removed.value = st.removedText;
     const reason = el("textarea", { class: "short", id: "rs-" + st.key, oninput: e => { st.reason = e.target.value; st.reasonEdited = true; } });
