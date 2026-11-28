@@ -61,3 +61,13 @@ The WSLP is a plan for the whole school year. It is revised only when a student'
 | Standards | "Meets WA learning standards" and "Meets district graduation requirements" default to Yes per course; untick when a course does not. |
 | Semester grade column | Blank unless "Fill in semester grades" is ticked (end of semester). |
 | Birthdate | Never filled in (birthdates are not copied from Skyward). |
+
+## Intervention Plan (Seaview form, WAC 392-550-025(4))
+| Field | Rule |
+| --- | --- |
+| When | Added to the student's PDF whenever Satisfactory is No (the teacher has the final say) |
+| Date / Time of Meeting | Typed by the teacher; must be within five school days of the monthly evaluation |
+| Strategies | Four lines in the form's order; "Increase the frequency and time..." is proposed; at least one must be marked |
+| Course of Study | Filled from the courses on the MPR (grade, percent complete, goal); editable |
+| Goal(s) for the Month | Draft goals to the 27th of next month from failing, behind and not-started courses; editable |
+| Signatures | Certificated Teacher; Student (as available) |

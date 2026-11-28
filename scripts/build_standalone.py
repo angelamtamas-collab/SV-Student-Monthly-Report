@@ -35,6 +35,9 @@ TEMPLATE = ROOT / "templates" / "WSLP_26-27_Template.pdf"
 loader = 'if (!state.template) state.template = new Uint8Array(await (await fetch("../../templates/WSLP_26-27_Template.pdf")).arrayBuffer());'
 assert rest.count(loader) == 1, "template loader changed"
 rest = rest.replace(loader, 'if (!state.template) state.template = b64bytes(document.getElementById("tpl-wslp").textContent.trim());')
+hloader = 'if (!state.header) state.header = new Uint8Array(await (await fetch("header.png")).arrayBuffer());'
+assert rest.count(hloader) == 1, "header loader changed"
+rest = rest.replace(hloader, 'if (!state.header) state.header = b64bytes(document.getElementById("img-header").textContent.trim());')
 
 module = (
     '\nconst b64bytes = s => { const bin = atob(s); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };\n'
@@ -48,6 +51,7 @@ assert html.count(tag) == 1
 html = html.replace(tag,
     f'<script type="text/plain" id="lib-pdfjs">{b64("lib/pdf.min.js")}</script>\n'
     f'<script type="text/plain" id="lib-pdfjs-worker">{b64("lib/pdf.worker.min.js")}</script>\n'
+    f'<script type="text/plain" id="img-header">{b64("header.png")}</script>\n'
     f'<script type="text/plain" id="tpl-wslp">{base64.b64encode(TEMPLATE.read_bytes()).decode()}</script>\n'
     f'<script type="module">{module}</script>')
 OUT.write_text(html, encoding="utf-8")

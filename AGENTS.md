@@ -1,12 +1,11 @@
 # Seaview Monthly Progress Reports (MPR) assistant
 
-> **This repository (WLSP) builds WSLP revisions.** Each student's Written Student Learning Plan covers
-> the whole school year and is revised only when their academic schedule changes. The web app in `app/`
-> (the WSLP Maker, https://angelamtamas-collab.github.io/WLSP/) produces one
-> `Updated WLSP <Month Year> <Student Name>.pdf` per revised student: a revision record (what changed,
-> plus the WAC 392-550-025(1)(d) items) and the district WSLP form filled in. It is not a monthly report.
-> See `docs/WSLP_COMPLIANCE.md`. The privacy rules below apply to WSLPs too. The guided Python flow
-> below still builds MPRs only.
+> **This repository (SV-Student-Monthly-Report) builds one monthly PDF per student:** the MPR, then an
+> Intervention Plan when progress is not satisfactory, then the WSLP (revision record first when the
+> schedule changed). The web app is `app/index.html`. Output: `MPR and WSLP DV <LastName> <Month Year>/`
+> with one folder per student holding `Updated WSLP and MPR <Month Year> <Student Name>.pdf`.
+> Everything is editable in the web page; comment and plan boxes stay fillable in the PDF. The privacy
+> rules below apply to all three documents. The guided Python flow below builds MPRs only.
 
 These instructions are for any AI assistant: ChatGPT (Custom GPT, Codex or agent mode),
 Gemini (Gem, Gemini web app or Gemini CLI), Claude, or another tool. `CLAUDE.md` and

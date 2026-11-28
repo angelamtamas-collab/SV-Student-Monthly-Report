@@ -1,48 +1,48 @@
-# Seaview WSLP Maker (Written Student Learning Plan revisions)
+# Seaview Student Monthly Report (MPR + Intervention Plan + WSLP)
 
-Each Seaview student has one **Written Student Learning Plan (WSLP) for the school year**. When a
-student's academic schedule changes to meet their academic needs (courses added, dropped or changed),
-the WSLP Maker builds the revised plan. It is not a monthly report: monthly progress and intervention
-plans stay on the Monthly Progress Report (MPR Maker, in the SV-MPR-pilot repository).
+Each month, one PDF per student, in this order:
+1. **Monthly Progress Report (MPR)**: email block (student + family, subject `SV - MPR - <Month> Overviews`),
+   grades, percent complete, pace goals, Satisfactory Yes/No, concerns, comments, signature.
+2. **Intervention Plan**, only when the student is **not** making satisfactory progress (WAC 392-550-025(4)),
+   laid out like the Seaview Intervention Plan form: Student Name, Grade, Month of, Date, Time of Meeting,
+   the four strategy lines, Course of Study, Goal(s) for the Month, and signatures.
+3. **Written Student Learning Plan (WSLP)**: the district WSLP form filled in for the school year
+   (both semester tables once Semester 2 starts). When the student's schedule changed this month,
+   a revision record comes first (courses added and removed, reason, WAC checklist, signatures).
 
-| You provide | Where it comes from | What it supplies |
-| --- | --- | --- |
-| Current courses | Edgenuity **Group Progress Overview**, saved as PDF | The student's current schedule |
-| Student details + emails | Skyward **Information Report** (Family Members), PDF | Grade level, student and family emails |
-| WSLP template | `templates/WSLP_26-27_Template.pdf` (built into the web app) | The district WSLP form |
+Download layout:
+```
+MPR and WSLP DV <LastName> <Month Year>/
+  <Student Name> - <Month Year>/
+    Updated WSLP and MPR <Month Year> <Student Name>.pdf
+  SUMMARY <Month Year>.pdf        (who needs an intervention plan, watch list, attendance)
+  EMAIL LIST <Month Year>.pdf     (all ticked addresses, ready for BCC)
+  WSLP CHANGES <Month Year>.pdf   (only when a WSLP was revised)
+  VERIFICATION <Month Year>.txt
+```
 
-Students enroll on a rolling basis, so you type each student's start date once; the app never fills it in or changes it.
-Next time, drop the earlier updated WSLPs (PDFs or the .zip) into step 1 and every start date carries forward.
-Once Semester 2 starts, each WSLP shows both terms: the Semester 1 courses (carried forward from the earlier WSLPs, with final grades) and the Semester 2 courses from Edgenuity.
-At the end of Semester 1, build with "Fill in semester grades" ticked so the final grades carry into Semester 2.
-You choose which students' plans are changing, untick courses that were dropped, tick courses that were
-added (with their start dates), and check CEDARS codes, teachers, credits and weekly hours.
+**Editable:** every part of the MPR, Intervention Plan and WSLP can be changed on the web page before you
+build, and the MPR comment, Course of Study and Goal(s) boxes stay fillable in the downloaded PDF
+(Adobe Reader or Preview).
 
-Each PDF is titled and named **`Updated WLSP <Month Year> <Student Name>.pdf`** and has:
-1. **Revision Record**: email block (subject `SV - WLSP - Updated Written Student Learning Plan`),
-   plan dates, revision date, total estimated weekly hours for all courses, reason for revision, every
-   course with its change (Continuing, Added with start date, Removed), CEDARS code, credit, teacher,
-   Required Course Description/Syllabus ("See Program of Studies", linked), Text Used for Course
-   ("Edgenuity Online"), and whether it meets Washington learning standards and district graduation requirements, a checklist of the WAC 392-550-025(1)(d)
-   elements, and teacher, student and guardian signature lines.
-2. **The district WSLP form, filled in**: student, grade, teacher, full school email, total weekly hours,
-   revision/meeting date, and the Semester 1 or Semester 2 course list. Semester grades are filled only
-   if you tick "Fill in semester grades" at the end of a semester. Birthdate is left blank on purpose.
+**Rolling enrollment:** type each student's WSLP start date once. Next month, drop last month's PDFs or
+.zip into step 1 and the start dates, CEDARS codes, credits, teachers, hours, dropped courses and the
+Semester 1 course list carry forward. Nothing you type is ever replaced.
 
-The folder `WLSP DV <YourLastName> <Month Year>` also holds a SUMMARY of what changed for each student
-(and what still needs fixing), an EMAIL LIST for BCC, a combined REVIEW PDF and a VERIFICATION file.
+| You provide | Where it comes from |
+| --- | --- |
+| Edgenuity **Group Progress Overview**, saved as PDF | Courses, grades, percent complete, pace |
+| Skyward **Information Report** (Attendance Detail + Family Members), PDF | Grade level, emails, attendance |
+| Built in | `templates/WSLP_26-27_Template.pdf` (district WSLP form, printed start date removed for rolling enrollment) and the Seaview header |
 
-How the template lines up with WAC 392-550-025, and what to fix on the district form: `docs/WSLP_COMPLIANCE.md`.
+## The web app
+Open `app/index.html` in Chrome (or the GitHub Pages link once Pages is turned on for this repository:
+Settings → Pages → Deploy from a branch → main, / (root)). It asks for the staff password. Everything
+stays in the browser tab.
+
+How the WSLP template lines up with WAC 392-550-025: `docs/WSLP_COMPLIANCE.md`. Rules: `docs/RULES.md`.
 
 **This repository contains no student data, and it must stay that way.** See "Keeping it clean" below.
-
-## Option A: the WSLP Maker web app (any browser, no AI account needed)
-Open **https://angelamtamas-collab.github.io/WLSP/** (it asks for the staff password), upload your two
-PDFs, pick the students whose plans are changing, record the changes, and download the finished folder. Everything stays in your browser tab. You can also download
-`app/index.html` and double-click it to open it in Chrome.
-
-The options below and the `mpr/` command-line scripts are carried over from the MPR pilot and still
-build Monthly Progress Reports, not WSLPs. The WSLP web app is the supported way to build WSLP updates.
 
 ## Option B: with ChatGPT
 Custom GPTs can no longer be created on personal ChatGPT accounts, so use a **Project**:

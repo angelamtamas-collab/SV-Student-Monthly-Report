@@ -1,4 +1,4 @@
-# WSLP Maker (web app)
+# Seaview Student Monthly Report (web app)
 
 `index.html` is the whole app in one file: open it in Chrome, Edge, Firefox or Safari 17+,
 from a web link or by double-clicking it. Teachers upload their Skyward report and Edgenuity

@@ -364,6 +364,16 @@ function safe(t) {
   return String(t).replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, m => m === "—" ? "—" : "-")
     .replace(/[^\x20-\x7E -ÿ—•]/g, "");
 }
+// A fillable, multi-line text box (the text can still be changed in Adobe Reader or Preview).
+let fieldNo = 0;
+function fillBox(doc, page, name, value, rect, font, size) {
+  const f = doc.getForm().createTextField(`${name} ${++fieldNo}`);
+  f.enableMultiline(); f.setText(String(value || "").split("\n").map(safe).join("\n"));
+  f.addToPage(page, { ...rect, font, borderWidth: 0 });
+  f.setFontSize(size); f.updateAppearances(font);
+  return f;
+}
+
 function wrap(text, font, size, width) {
   const out = [];
   for (const para of String(text).split("\n").map(safe)) {
@@ -377,10 +387,10 @@ function wrap(text, font, size, width) {
   return out;
 }
 
-export async function buildReport(PDFLib, st, opt) {
+export async function buildReport(PDFLib, st, opt, into) {
   const { PDFDocument, StandardFonts, rgb } = PDFLib;
-  const doc = await PDFDocument.create();
-  doc.setTitle(`Monthly Progress Report - ${opt.month} - ${st.name}`); doc.setAuthor("Seaview Academy");
+  const doc = into || await PDFDocument.create();
+  if (!into) { doc.setTitle(`Monthly Progress Report - ${opt.month} - ${st.name}`); doc.setAuthor("Seaview Academy"); }
   const R = await doc.embedFont(StandardFonts.Helvetica), B = await doc.embedFont(StandardFonts.HelveticaBold), I = await doc.embedFont(StandardFonts.HelveticaOblique);
   const hdr = await doc.embedPng(opt.headerPng);
   const black = rgb(0, 0, 0);
@@ -450,7 +460,9 @@ export async function buildReport(PDFLib, st, opt) {
   const cl = wrap(st.comment || "", R, 10.5, W - 2 * M - 16), ch = cl.length * 14.5 + 14;
   need(18 + ch); text("Additional Comments:", M, y - 9, B); y -= 16;
   page.drawRectangle({ x: M, y: y - ch, width: W - 2 * M, height: ch, borderColor: black, borderWidth: 0.75 });
-  cl.forEach((l, j) => text(l, M + 8, y - 16 - j * 14.5)); y -= ch + 12;
+  if (opt.fillable) fillBox(doc, page, "MPR Additional Comments", st.comment || "", { x: M + 2, y: y - ch + 2, width: W - 2 * M - 4, height: ch - 4 }, R, 10.5);
+  else cl.forEach((l, j) => text(l, M + 8, y - 16 - j * 14.5));
+  y -= ch + 12;
 
   // Shared with + signature (kept together)
   need(80);
@@ -462,7 +474,7 @@ export async function buildReport(PDFLib, st, opt) {
   page.drawLine({ start: { x: M, y }, end: { x: M + 317, y }, thickness: 0.8 });
   page.drawLine({ start: { x: M + 382, y }, end: { x: M + 497, y }, thickness: 0.8 });
   center("Certificated Staff", M + 158, y - 10, R, 7.5); center("Date", M + 440, y - 10, R, 7.5);
-  return doc.save();
+  return into ? doc : doc.save();
 }
 
 export async function pdfText(pdfjsLib, bytes) {
@@ -641,14 +653,15 @@ export function wslpChanges(st, revDate) {
   return { kept, added: kept.filter(r => r.added), removed, total: hoursOf(kept), revDate };
 }
 
-export async function buildWslp(PDFLib, st, opt) {
+export async function buildWslp(PDFLib, st, opt, into) {
   const { PDFDocument, StandardFonts, rgb } = PDFLib;
-  const doc = await PDFDocument.create();
-  const title = `Updated ${DOC_LABEL} ${opt.month} ${st.name}`;
-  doc.setTitle(title); doc.setAuthor("Seaview Academy"); doc.setKeywords([`${DOC_LABEL} updated ${opt.month}`, `Revised ${opt.revDate || ""}`]);
+  const doc = into || await PDFDocument.create();
+  if (!into) {
+    doc.setTitle(`Updated ${DOC_LABEL} ${opt.month} ${st.name}`); doc.setAuthor("Seaview Academy"); doc.setKeywords([`${DOC_LABEL} updated ${opt.month}`, `Revised ${opt.revDate || ""}`]);
+    doc.setSubject(`Written Student Learning Plan ${st.startDate || ""} to ${opt.planEnd || ""}, revised ${opt.revDate || opt.month}`);
+  }
   // What the teacher typed, so next time's import can bring it back (stays inside this PDF only).
   doc.getInfoDict().set(PDFLib.PDFName.of("WSLPData"), PDFLib.PDFHexString.fromText(JSON.stringify(wslpData(st, opt))));
-  doc.setSubject(`Written Student Learning Plan ${st.startDate || ""} to ${opt.planEnd || ""}, revised ${opt.revDate || opt.month}`);
   const black = rgb(0, 0, 0), blue = rgb(0.05, 0.15, 0.45), grey = rgb(0.3, 0.3, 0.3), white = rgb(1, 1, 1);
   const ch = wslpChanges(st, opt.revDate), kept = ch.kept;
   const sem = opt.semester || semesterFor(opt.month);
@@ -656,10 +669,12 @@ export async function buildWslp(PDFLib, st, opt) {
   const gradeText = r => opt.fillGrades && r.started ? `${r.letter} ${r.actual.toFixed(1)}%` : "";
   const sem1 = sem === 2 ? (st.sem1 || []).filter(e => e.course && e.course.trim()) : [];
 
+  let R, B, I;
+  if (opt.revisionRecord !== false) {
   // ---------- Page 1: Revision Record ----------
   // Drawn on a tall scratch page, then placed on one landscape page (scaled down only if it is long).
   const scratch = await PDFDocument.create();
-  let R = await scratch.embedFont(StandardFonts.Helvetica), B = await scratch.embedFont(StandardFonts.HelveticaBold), I = await scratch.embedFont(StandardFonts.HelveticaOblique);
+  R = await scratch.embedFont(StandardFonts.Helvetica); B = await scratch.embedFont(StandardFonts.HelveticaBold); I = await scratch.embedFont(StandardFonts.HelveticaOblique);
   const TALL = 2400, M2 = 40, CW = LW - 2 * M2;
   const page = scratch.addPage([LW, TALL]); let y = TALL - 30;
   const text = (t, x, yy, f = R, s = 10, c = black) => page.drawText(safe(t), { x, y: yy, font: f, size: s, color: c });
@@ -667,7 +682,8 @@ export async function buildWslp(PDFLib, st, opt) {
   const para = (t, f = R, s = 10, x = M2, w = CW, lh = s + 3.5, c = black) => { for (const l of wrap(t, f, s, w)) { text(l, x, y - s, f, s, c); y -= lh; } };
   const pair = (label, val, x) => { text(label, x, y - 10, B, 10); text(val || "", x + B.widthOfTextAtSize(label, 10) + 4, y - 10, R, 10); };
 
-  // Email block
+  // Email block (left out when the WSLP follows the MPR, which already has one)
+  if (!opt.noEmail) {
   const rec = st.recipients.filter(r => r.send).map(r => `${r.name} (${r.relationship}) <${r.email}>`);
   const toLines = rec.length ? rec : ["(no email on file)"];
   const eh = 14 + toLines.length * 12 + 18;
@@ -676,6 +692,7 @@ export async function buildWslp(PDFLib, st, opt) {
   toLines.forEach((l, i) => text(l, M2 + 64, y - 13 - i * 12, R, 9.5));
   text("Subject:", M2 + 6, y - 13 - toLines.length * 12 - 6, B, 9.5); text(opt.subject, M2 + 64, y - 13 - toLines.length * 12 - 6, R, 9.5);
   y -= eh + 12;
+  }
 
   center("SEAVIEW ACADEMY ONLINE PROGRAM", LW / 2, y - 11, B, 11); y -= 15;
   center(`WRITTEN STUDENT LEARNING PLAN ${opt.schoolYear ? opt.schoolYear + " " : ""}: REVISION RECORD`.replace(" :", ":"), LW / 2, y - 11, B, 11); y -= 24;
@@ -750,6 +767,7 @@ export async function buildWslp(PDFLib, st, opt) {
     Rect: [ox + x * scale, oy + (yb - y) * scale, ox + (x + w) * scale, oy + (yb - y + h) * scale],
     A: { Type: "Action", S: "URI", URI: PDFLib.PDFString.of(PROGRAM_OF_STUDIES) } })));
   if (annots.length) p1.node.set(PDFLib.PDFName.of("Annots"), doc.context.obj(annots));
+  }
   R = await doc.embedFont(StandardFonts.Helvetica); B = await doc.embedFont(StandardFonts.HelveticaBold);
 
   // ---------- Pages 2-4: the district WSLP template, filled in ----------
@@ -761,14 +779,14 @@ export async function buildWslp(PDFLib, st, opt) {
     const T = (t, x, tt, f = R, s = 9.5, c = blue) => p.drawText(safe(t), { x, y: top(tt), font: f, size: s, color: c });
     T(st.name, 122, 59.5, R, fit(st.name, R, 9.5, 160));
     T(st.grade || "", 330, 59.5);
-    T(`Revised ${opt.revDate || opt.month}`, 509, 59.5, B, 9.5);
+    T(opt.revised === false ? `Current for ${opt.month}` : `Revised ${opt.revDate || opt.month}`, 509, 59.5, B, 9.5);
     T(opt.teacher || "", 184, 77.5, R, fit(opt.teacher || "", R, 9.5, 100));
     T(st.startDate || "", 348, 77.5, B, 9.5);   // the template's printed start date was removed (rolling enrollment)
     p.drawRectangle({ x: 286, y: top(104.5), width: 120, height: 19, color: white });  // replace the "@gg..." stub with the full address
     const em = (st.recipients.find(r => r.relationship === "student") || {}).email || "";
     T(em, 193, 95.5, R, fit(em, R, 9.5, 300));
     T(String(ch.total), 634, 116.5, B, 9.5);
-    if (opt.revDate) T(opt.revDate, 614, 138.5, R, 9.5);
+    if (opt.revDate && opt.revised !== false) T(opt.revDate, 614, 138.5, R, 9.5);
     // Birthdate is intentionally left blank: birthdates are never copied from Skyward.
   }
   // items: { course, code, credit, teacher, hours, grade }
@@ -806,12 +824,12 @@ export async function buildWslp(PDFLib, st, opt) {
   else fillTable(tpages[1], 1, current);
   if (sem === 2) overflow(1, sem1);
   overflow(sem, current);
-  return doc.save();
+  return into ? doc : doc.save();
 }
 
 // ---------- Import from earlier updated WSLPs ----------
 function wslpData(st, opt) {
-  return { v: 1, name: st.name, key: st.key, startDate: st.startDate || "", revDate: opt.revDate || "", month: opt.month,
+  return { v: 1, name: st.name, key: st.key, startDate: st.startDate || "", revDate: (opt.revised === false ? opt.dateTaken : opt.revDate) || opt.revDate || "", month: opt.month,
     courses: st.courses.filter(r => r.keep).map(r => ({ course: r.course, code: r.code || "", credit: String(r.credit ?? ""), teacher: r.teacher || "",
       hours: Number(r.hours) || 0, standards: !!r.standards, gradReq: !!r.gradReq, effective: r.effective || "" })),
     removed: st.courses.filter(r => !r.keep).map(r => r.course), semester: opt.semester || semesterFor(opt.month),
@@ -820,7 +838,7 @@ function wslpData(st, opt) {
       : st.courses.filter(r => r.keep).map(r => ({ course: r.course, code: r.code || "", credit: String(r.credit ?? ""), teacher: r.teacher || "", hours: Number(r.hours) || 0,
           standards: !!r.standards, gradReq: !!r.gradReq, grade: opt.fillGrades && r.started ? `${r.letter} ${r.actual.toFixed(1)}%` : "" })) };
 }
-const NAME_FROM_TITLE = /^Updated\s+\S+\s+[A-Za-z]+\s+\d{4}\s+(.+)$/;
+const NAME_FROM_TITLE = /^Updated\s+\S+(?:\s+and\s+MPR)?\s+[A-Za-z]+\s+\d{4}\s+(.+)$/;
 // Reads one earlier "Updated WLSP ..." PDF. Returns null when it is not one.
 export async function readPreviousWslp(pdfjsLib, bytes) {
   const pdf = await pdfjsLib.getDocument({ data: bytes, verbosity: 0, isEvalSupported: false }).promise;
@@ -913,4 +931,109 @@ export async function buildWslpSummary(PDFLib, students, globalFlags, opt) {
   const skipped = students.filter(s => !s.include);
   if (skipped.length) { k.heading("Not revised this time"); k.write(skipped.map(s => s.name).join(", ")); }
   return k.doc.save();
+}
+
+// ======================================================================================
+// Intervention Plan (WAC 392-550-025(4)): added when the student is not making
+// satisfactory monthly progress. Developed within five school days of the monthly
+// evaluation, with at least one of the four state strategies.
+// ======================================================================================
+// The four strategies, in the order and wording of the Seaview Intervention Plan form.
+export const STRATEGIES = [
+  ["contact_how", "Modify how our direct weekly contact is achieved"],
+  ["contact_more", "Increase the frequency and time spent each week with the student to enhance student achievement"],
+  ["goals", "Modify the student's learning goals and performance outcomes"],
+  ["courses", "Modify the number of courses being taken in WSLP and the scope and sequence of the learning goals and objectives"],
+];
+
+export function preparePlan(st) {
+  if (!st.plan) st.plan = { strategies: new Set(), date: "", time: "", course: "", courseSource: "auto", text: "", source: "not written" };
+  if (!st.satisfactory && !st.plan.strategies.size) st.plan.strategies.add("contact_more");
+  if (st.plan.courseSource === "auto") st.plan.course = courseOfStudy(st);
+}
+
+// Default "Course of study": the courses on the MPR with grade and percent complete.
+export function courseOfStudy(st) {
+  return st.courses.filter(r => r.keep).map(r => r.started
+    ? `${r.course}: ${r.actual.toFixed(1)}% (${r.letter}), ${r.percent}% complete${r.completeOk ? "" : `, goal ${Math.round(r.goal)}%`}`
+    : `${r.course}: not started`).join("\n");
+}
+
+export function draftPlan(st, byText) {
+  const first = st.first, kept = st.courses.filter(r => r.keep);
+  const failing = kept.filter(r => r.started && !r.gradeOk), behind = kept.filter(r => r.started && !r.completeOk && !failing.includes(r)), notStarted = kept.filter(r => !r.started);
+  const goals = [];
+  for (const r of failing) goals.push(`raise ${r.course} from ${r.actual.toFixed(1)}% to ${r.passFail ? 50 : 60}% or higher`);
+  for (const r of behind) goals.push(`bring ${r.course} from ${r.percent}% to at least ${Math.round(r.goal)}% complete`);
+  for (const r of notStarted) goals.push(`start ${r.course} and complete the first unit`);
+  const s = [];
+  if (goals.length) s.push(`By ${byText || "the next monthly progress evaluation"}, ${first} will ${join(goals.slice(0, 4))}.`);
+  if (st.plan.strategies.has("contact_more")) s.push(`${first} will meet with me at least twice a week until back on track.`);
+  if (st.plan.strategies.has("contact_how")) s.push(`Our weekly contact will move to video or phone so we can work through assignments together.`);
+  if (st.attendance === "absent") s.push(`${first} will post attendance check-ins every week.`);
+  if (st.plan.strategies.has("goals")) s.push(`Weekly targets are adjusted so ${first} can finish each course by its due date.`);
+  if (st.plan.strategies.has("courses")) s.push(`We will review ${first}'s course load and change the courses on the WSLP if needed.`);
+  return s.join(" ");
+}
+
+const fmtTime = t => { const m = /^(\d{1,2}):(\d\d)$/.exec(t || ""); if (!m) return t || ""; const h = +m[1]; return `${(h + 11) % 12 + 1}:${m[2]} ${h < 12 ? "AM" : "PM"}`; };
+export async function buildIntervention(PDFLib, st, opt, doc) {
+  const { StandardFonts, rgb } = PDFLib;
+  const R = await doc.embedFont(StandardFonts.Helvetica), B = await doc.embedFont(StandardFonts.HelveticaBold);
+  const black = rgb(0, 0, 0), blue = rgb(0.05, 0.15, 0.45);
+  const page = doc.addPage([W, H]); let y = H - 50;
+  const text = (t, x, yy, f = R, s = 11, c = black) => page.drawText(safe(t), { x, y: yy, font: f, size: s, color: c });
+  const center = (t, yy, f, s) => text(t, W / 2 - f.widthOfTextAtSize(safe(t), s) / 2, yy, f, s);
+  center("Seaview Academy Online Program", y, B, 14); y -= 20;
+  center("Intervention Plan", y, B, 14); y -= 36;
+
+  const line = (label, val) => { text(label, M, y, B, 11); text(val || "", M + B.widthOfTextAtSize(label, 11) + 6, y, R, 11, blue); y -= 20; };
+  line("Student Name:", st.name); line("Grade:", st.grade); line("Month of:", opt.month); line("Date:", st.plan.date); line("Time of Meeting:", fmtTime(st.plan.time));
+  y -= 16;
+
+  // Strategy lines: "_______" with an X when chosen (WAC 392-550-025(4) needs at least one)
+  for (const [k, t] of STRATEGIES) {
+    page.drawLine({ start: { x: M, y: y - 2 }, end: { x: M + 46, y: y - 2 }, thickness: 0.8 });
+    if (st.plan.strategies.has(k)) text("X", M + 19, y + 1, B, 12, blue);
+    const ls = wrap(t, R, 11, W - 2 * M - 58);
+    ls.forEach((l, j) => text(l, M + 56, y - j * 14, R, 11));
+    y -= ls.length * 14 + 18;
+  }
+  y -= 6;
+
+  const box = (label, name, value, h) => {
+    text(label, M, y, B, 11); y -= 8;
+    page.drawRectangle({ x: M, y: y - h, width: W - 2 * M, height: h, borderColor: rgb(0.6, 0.6, 0.6), borderWidth: 0.6 });
+    if (opt.fillable) fillBox(doc, page, name, value, { x: M + 2, y: y - h + 2, width: W - 2 * M - 4, height: h - 4 }, R, 10);
+    else { let yy = y - 14; for (const para of String(value || "").split("\n")) for (const l of wrap(para, R, 10, W - 2 * M - 16)) { text(l, M + 8, yy, R, 10); yy -= 13; } }
+    y -= h + 18;
+  };
+  const courseH = Math.max(70, String(st.plan.course || "").split("\n").reduce((n, p) => n + wrap(p, R, 10, W - 2 * M - 16).length, 0) * 13 + 14);
+  box("COURSE OF STUDY:", "Course of Study", st.plan.course || "", courseH);
+  box("GOAL(S) FOR THE MONTH:", "Goals for the Month", st.plan.text || "", Math.max(120, y - 130 - (H - H)));
+
+  // Signatures
+  const sig = (label, w) => { const lw = B.widthOfTextAtSize(label, 11); text(label, M, y, B, 11); page.drawLine({ start: { x: M + lw + 6, y: y - 2 }, end: { x: M + lw + 6 + w, y: y - 2 }, thickness: 0.8 }); y -= 30; };
+  y = Math.min(y, 110);
+  sig("Certificated Teacher Signature:", 320);
+  sig("Student Signature (as available):", 300);
+  return doc;
+}
+
+// ======================================================================================
+// One PDF per student: MPR, then the Intervention Plan (only when not satisfactory), then the WSLP.
+// ======================================================================================
+export const PACKET_LABEL = "Updated WSLP and MPR";
+export function packetFileName(st, month) { return `${PACKET_LABEL} ${month} ${st.name}.pdf`; }
+export function studentFolder(st, month) { return `${st.name} - ${month}`; }
+
+export async function buildPacket(PDFLib, st, opt) {
+  const doc = await PDFLib.PDFDocument.create();
+  doc.setTitle(`${PACKET_LABEL} ${opt.month} ${st.name}`); doc.setAuthor("Seaview Academy");
+  doc.setSubject(`Monthly Progress Report, ${st.satisfactory ? "" : "Intervention Plan, "}and Written Student Learning Plan, ${opt.month}`);
+  doc.setKeywords([`MPR ${opt.month}`, `WSLP updated ${opt.month}`, `Revised ${opt.revDate || ""}`]);
+  await buildReport(PDFLib, st, opt, doc);
+  if (!st.satisfactory) await buildIntervention(PDFLib, st, opt, doc);
+  await buildWslp(PDFLib, st, { ...opt, noEmail: true, revisionRecord: !!st.include, revised: !!st.include }, doc);
+  return doc.save();
 }
