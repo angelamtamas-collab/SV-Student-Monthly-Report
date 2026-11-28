@@ -49,6 +49,8 @@ The WSLP is a plan for the whole school year. It is revised only when a student'
 | --- | --- |
 | File and PDF title | `Updated WLSP <Month Year> <Student Name>` (month of the revision) |
 | Which students | Only the students the teacher ticks |
+| Start date (rolling enrollment) | Typed by the teacher for each student. Never filled in, defaulted or changed by the app; kept when an export is re-uploaded. Printed on the revision record and in the Start Date box on every page of the district form (the template's printed 9/3/2026 was removed; the original is `templates/WSLP_26-27_Template_original.pdf`). Missing = flagged before building. |
+| Added course start date | Typed by the teacher; blank until entered; flagged if missing. |
 | Course changes | Unticked course = Removed (dated with the revision date). "Added now" = Added, with its start date. Everything else = Continuing. |
 | Course list | Semester 1 page for September to January, Semester 2 page for February to June (the teacher can switch). First six courses on the form, the rest on a continuation page. |
 | CEDARS code | Taken from the end of the Edgenuity course name when present (e.g. `WA04101`); otherwise the teacher types it. Every course needs one. |

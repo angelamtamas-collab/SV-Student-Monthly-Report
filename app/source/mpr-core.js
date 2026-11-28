@@ -627,6 +627,7 @@ export function prepareWslp(st, o = {}) {
     if (r.gradReq === undefined) r.gradReq = true;       // meets district graduation requirements
   }
   if (st.include === undefined) st.include = true;
+  if (st.startDate === undefined) st.startDate = "";      // rolling enrollment: typed by the teacher, never filled in or changed here
   if (st.reason === undefined) st.reason = o.reason || DEFAULT_REASON;
   if (st.removedText === undefined) st.removedText = "";
 }
@@ -643,7 +644,7 @@ export async function buildWslp(PDFLib, st, opt) {
   const { PDFDocument, StandardFonts, rgb } = PDFLib;
   const doc = await PDFDocument.create();
   const title = `Updated ${DOC_LABEL} ${opt.month} ${st.name}`;
-  doc.setTitle(title); doc.setAuthor("Seaview Academy"); doc.setSubject(`Written Student Learning Plan ${opt.planStart || ""} to ${opt.planEnd || ""}, revised ${opt.revDate || opt.month}`);
+  doc.setTitle(title); doc.setAuthor("Seaview Academy"); doc.setSubject(`Written Student Learning Plan ${st.startDate || ""} to ${opt.planEnd || ""}, revised ${opt.revDate || opt.month}`);
   const black = rgb(0, 0, 0), blue = rgb(0.05, 0.15, 0.45), grey = rgb(0.3, 0.3, 0.3), white = rgb(1, 1, 1);
   const ch = wslpChanges(st, opt.revDate), kept = ch.kept;
   const sem = opt.semester || semesterFor(opt.month);
@@ -672,7 +673,7 @@ export async function buildWslp(PDFLib, st, opt) {
 
   center("SEAVIEW ACADEMY ONLINE PROGRAM", LW / 2, y - 11, B, 11); y -= 15;
   center(`WRITTEN STUDENT LEARNING PLAN ${opt.schoolYear ? opt.schoolYear + " " : ""}: REVISION RECORD`.replace(" :", ":"), LW / 2, y - 11, B, 11); y -= 24;
-  pair("Student:", st.name, M2); pair("Grade:", st.grade, M2 + 300); pair("Plan dates:", `${opt.planStart || ""} to ${opt.planEnd || ""}`, M2 + 470); y -= 15;
+  pair("Student:", st.name, M2); pair("Grade:", st.grade, M2 + 300); pair("Plan dates:", `${st.startDate || "____"} to ${opt.planEnd || ""}`, M2 + 470); y -= 15;
   pair("Certificated Teacher:", opt.teacher, M2); pair("Revision date:", opt.revDate, M2 + 300); pair("Course list:", `Semester ${sem}`, M2 + 470); y -= 15;
   pair("Total estimated weekly hours (all courses):", String(ch.total), M2); y -= 18;
   text("Reason for revision:", M2, y - 10, B, 10); y -= 14; para(st.reason || DEFAULT_REASON, R, 10, M2 + 8, CW - 16, 13.5); y -= 6;
@@ -700,7 +701,7 @@ export async function buildWslp(PDFLib, st, opt) {
     }
     y -= h;
   };
-  for (const r of kept) row([r.course, r.code || "", String(r.credit ?? ""), r.teacher || "", r.added ? `Added ${r.effective || opt.revDate || ""}`.trim() : "Continuing", "", "", yn(r.standards), yn(r.gradReq)], R, true);
+  for (const r of kept) row([r.course, r.code || "", String(r.credit ?? ""), r.teacher || "", r.added ? (r.effective ? `Added ${r.effective}` : "Added") : "Continuing", "", "", yn(r.standards), yn(r.gradReq)], R, true);
   for (const r of ch.removed) row([r.course, r.code || "", "", "", `Removed ${opt.revDate || ""}`.trim(), "", "", "", ""], I);
   if (!kept.length && !ch.removed.length) row(["No courses on this plan.", "", "", "", "", "", "", "", ""], I);
   y -= 8;
@@ -708,7 +709,7 @@ export async function buildWslp(PDFLib, st, opt) {
   // WAC 392-550-025(1)(d) items the district form covers only in general terms
   text("This plan, as revised, includes (WAC 392-550-025(1)(d)):", M2, y - 10, B, 10); y -= 15;
   const items = [
-    `Beginning and ending dates: the plan runs ${opt.planStart || "____"} to ${opt.planEnd || "____"}; each course's due date is on the course list; added courses begin on the date shown above.`,
+    `Beginning and ending dates: the plan runs from the student's start date, ${st.startDate || "____"}, to ${opt.planEnd || "____"}; each course's due date is on the course list; added courses begin on the date shown above.`,
     `Estimated average weekly hours: ${ch.total} hours per school week in total for all courses (shown at the top).`,
     `Weekly contact: direct personal contact with the certificated teacher at least once each school week, as described on the plan's first page.`,
     `Course descriptions, learning goals, performance objectives and completion requirements: the district Program of Studies and the Edgenuity course syllabus for each course (Required Course Description/Syllabus column).`,
@@ -749,6 +750,7 @@ export async function buildWslp(PDFLib, st, opt) {
     T(st.grade || "", 330, 59.5);
     T(`Revised ${opt.revDate || opt.month}`, 509, 59.5, B, 9.5);
     T(opt.teacher || "", 184, 77.5, R, fit(opt.teacher || "", R, 9.5, 100));
+    T(st.startDate || "", 348, 77.5, B, 9.5);   // the template's printed start date was removed (rolling enrollment)
     p.drawRectangle({ x: 286, y: top(104.5), width: 120, height: 19, color: white });  // replace the "@gg..." stub with the full address
     const em = (st.recipients.find(r => r.relationship === "student") || {}).email || "";
     T(em, 193, 95.5, R, fit(em, R, 9.5, 300));
@@ -801,6 +803,8 @@ export function verifyWslpText(st, text) {
 export function wslpWarnings(st) {
   const w = [], kept = st.courses.filter(r => r.keep);
   if (!kept.length) w.push(`${st.name}: no courses on the plan`);
+  if (!st.startDate) w.push(`${st.name}: no start date entered`);
+  for (const r of kept) if (r.added && !r.effective) w.push(`${st.name}: ${r.course} is added but has no start date`);
   for (const r of kept) {
     if (!r.code) w.push(`${st.name}: ${r.course} has no CEDARS code`);
     if (!String(r.teacher || "").trim()) w.push(`${st.name}: ${r.course} has no certificated teacher`);

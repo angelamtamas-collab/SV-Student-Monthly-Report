@@ -25,7 +25,6 @@ let downloads = null, dirty = false;
   }
   const today = new Date(now.getTime() - now.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
   $("taken").value = today; $("evaldate").value = today;
-  if (!$("planstart").value) $("planstart").value = "2026-09-03";
   if (!$("planend").value) $("planend").value = "2027-06-15";
   if (!$("reason").value) $("reason").value = core.DEFAULT_REASON;
   try { const saved = JSON.parse(localStorage.getItem("wslp-teacher") || "{}"); if (saved.name) $("tname").value = saved.name; if (saved.last) $("tlast").value = saved.last; } catch (e) {}
@@ -46,7 +45,7 @@ function step1() {
 }
 const monthName = () => $("month").value.split(" ")[0];
 const folderName = () => `${core.DOC_LABEL} DV ${$("tlast").value.trim()} ${$("month").value}`;
-const schoolYear = () => { const a = $("planstart").value.slice(0, 4), b = $("planend").value.slice(0, 4); return a && b ? `${a}-${b.slice(2)}` : ""; };
+const schoolYear = () => { const b = Number($("planend").value.slice(0, 4)); return b ? `${b - 1}-${String(b).slice(2)}` : ""; };
 const usDate = id => { const v = $(id).value; if (!v) return ""; const [y, m, d] = v.split("-"); return `${m}/${d}/${y}`; };
 const takenText = () => usDate("taken");
 function enable(id, on) { $(id).setAttribute("aria-disabled", on ? "false" : "true"); }
@@ -112,7 +111,11 @@ function combine() {
   const prev = new Map(state.students.map(s => [s.key, s]));
   for (const s of students) {
     const old = prev.get(s.key);
-    if (old) { s.include = old.include; s.reason = old.reason; s.reasonEdited = old.reasonEdited; s.removedText = old.removedText; }
+    if (old) {   // re-uploading a file keeps everything typed so far, including start dates
+      s.include = old.include; s.reason = old.reason; s.reasonEdited = old.reasonEdited; s.removedText = old.removedText; s.startDate = old.startDate;
+      const oc = new Map(old.courses.map(r => [r.course, r]));
+      for (const r of s.courses) { const o = oc.get(r.course); if (o) for (const k of ["keep", "code", "credit", "teacher", "teacherEdited", "hours", "added", "effective", "standards", "gradReq"]) r[k] = o[k]; }
+    }
     core.prepareWslp(s, { teacher: $("tname").value.trim(), reason: $("reason").value.trim() });
     s.flags = s.flags.map(f => f.replace("leave it off the report", "leave it off the plan"));
   }
@@ -151,6 +154,9 @@ function card(st) {
   const build = () => {
     body.replaceChildren();
     if (st.flags.length) body.append(el("ul", { class: "flags" }, st.flags.map(f => el("li", { text: f }))));
+    body.append(el("div", { class: "startrow" }, el("label", { class: "f", for: "sd-" + st.key, text: "Student's WSLP start date (enrollment date, typed by you)" }),
+      el("input", { type: "date", id: "sd-" + st.key, class: "datein", value: isoDate(st.startDate), onchange: e => { st.startDate = usFromIso(e.target.value); refreshChips(); } }),
+      el("p", { class: "mini", text: "Rolling enrollment: type the date this student's plan started. The app never fills in or changes it; it prints on the revision record and replaces the printed 9/3/2026 on the district form." })));
     const field = (r, key, label, cls, type = "text", onEdit) => el("td", {}, el("input", { type, class: cls, value: r[key] ?? "", "aria-label": label + " for " + r.course, oninput: e => { r[key] = e.target.value; onEdit && onEdit(); refreshChips(); } }));
     const tick = (r, key, label, after) => el("td", {}, el("input", { type: "checkbox", checked: !!r[key], "aria-label": label + " for " + r.course, onchange: e => { r[key] = e.target.checked; after ? after() : refreshChips(); } }));
     const rows = st.courses.map(r => el("tr", { class: r.keep ? "" : "removed" },
@@ -160,10 +166,9 @@ function card(st) {
       field(r, "teacher", "Certificated teacher", "teacherin", "text", () => { r.teacherEdited = true; }),
       field(r, "hours", "Estimated weekly hours", "hoursin", "number"),
       tick(r, "added", "Added in this revision", () => build()),
-      el("td", {}, r.added ? el("input", { type: "date", class: "datein", value: isoDate(r.effective) || $("evaldate").value, "aria-label": "Start date for " + r.course,
+      el("td", {}, r.added ? el("input", { type: "date", class: "datein", value: isoDate(r.effective), "aria-label": "Start date for " + r.course,
         onchange: e => { r.effective = usFromIso(e.target.value); refreshChips(); } }) : el("span", { class: "mini", text: "—" })),
       tick(r, "standards", "Meets Washington learning standards"), tick(r, "gradReq", "Meets district graduation requirements")));
-    for (const r of st.courses) if (r.added && !r.effective) r.effective = usDate("evaldate");
     body.append(el("div", { class: "scroll" }, el("table", { class: "courses wslp" },
       el("thead", {}, el("tr", {}, ["On plan", "Course", "CEDARS code", "Credit", "Certificated teacher", "Hrs/week", "Added now", "Start date", "WA standards", "Grad req."].map(h => el("th", { text: h })))),
       el("tbody", {}, rows))),
@@ -196,7 +201,7 @@ async function templateBytes() {
   return state.template;
 }
 const opts = async () => ({ month: $("month").value, label: core.DOC_LABEL, subject: `SV - ${core.DOC_LABEL} - Updated Written Student Learning Plan`, dateTaken: takenText(),
-  revDate: usDate("evaldate"), planStart: usDate("planstart"), planEnd: usDate("planend"), schoolYear: schoolYear(),
+  revDate: usDate("evaldate"), planEnd: usDate("planend"), schoolYear: schoolYear(),
   semester: Number($("semester").value), fillGrades: $("fillGrades").checked, teacher: $("tname").value.trim(), templateBytes: await templateBytes() });
 
 $("build").addEventListener("click", async () => {
