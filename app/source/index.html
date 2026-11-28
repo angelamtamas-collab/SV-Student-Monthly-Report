@@ -202,7 +202,7 @@ for(var j=0;j<w.length;j+=16){var a=H.slice(0),W=[];for(i=0;i<64;i++){if(i<16)W[
 var e=a[4],t1=a[7]+((e>>>6|e<<26)^(e>>>11|e<<21)^(e>>>25|e<<7))+((e&a[5])^(~e&a[6]))+K[i]+W[i],c=a[0],t2=((c>>>2|c<<30)^(c>>>13|c<<19)^(c>>>22|c<<10))+((c&a[1])^(c&a[2])^(a[1]&a[2]));a.pop();a.unshift((t1+t2)|0);a[4]=(a[4]+t1)|0}for(i=0;i<8;i++)H[i]=(H[i]+a[i])|0}
 return H.map(function(v){return(v>>>0).toString(16).padStart(8,'0')}).join('')}
 
-  var HASHES=['a79b684f528cf056392ef559e838a68c948a504e367882a57e02449a4a231da9','b4863d8b7d21acbf27ae8626891932f9d039e4518012c6919dc77d5b334f75a0'];
+  var HASHES=['b4863d8b7d21acbf27ae8626891932f9d039e4518012c6919dc77d5b334f75a0'];
   var form=document.getElementById('gateForm'),pw=document.getElementById('gatePw'),msg=document.getElementById('gateMsg');
   function unlock(){try{sessionStorage.setItem('svwslpUnlocked','1')}catch(err){}document.documentElement.classList.remove('locked');pw.value='';window.scrollTo(0,0);}
   form.addEventListener('submit',function(e){
