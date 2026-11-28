@@ -1,33 +1,39 @@
-# Seaview WSLP Maker (monthly Written Student Learning Plan updates)
+# Seaview WSLP Maker (Written Student Learning Plan revisions)
 
-Turns your monthly exports into one **updated WSLP PDF per student**, built the same way as the
-Monthly Progress Reports (MPR Maker, in the SV-MPR-pilot repository).
+Each Seaview student has one **Written Student Learning Plan (WSLP) for the school year**. When a
+student's academic schedule changes to meet their academic needs (courses added, dropped or changed),
+the WSLP Maker builds the revised plan. It is not a monthly report: monthly progress and intervention
+plans stay on the Monthly Progress Report (MPR Maker, in the SV-MPR-pilot repository).
 
 | You provide | Where it comes from | What it supplies |
 | --- | --- | --- |
-| Student progress data | Edgenuity **Group Progress Overview**, saved as PDF | Courses, grades, percent complete, pace goals |
-| Attendance + email file | Skyward **Information Report** (Attendance Detail + Family Members), PDF | Grade level, student and family emails, attendance |
+| Current courses | Edgenuity **Group Progress Overview**, saved as PDF | The student's current schedule |
+| Student details + emails | Skyward **Information Report** (Family Members), PDF | Grade level, student and family emails |
 | WSLP template | `templates/WSLP_26-27_Template.pdf` (built into the web app) | The district WSLP form |
 
-Each PDF is titled and named **`Updated WLSP <Month Year> <Student Name>.pdf`** and has:
-1. **Monthly Progress Update** page: email block (student + family recipients, subject
-   `SV - WLSP - <Month> Update`), course progress table, satisfactory progress Yes/No, attendance,
-   an **Intervention Plan** (WAC 392-550-025(4)) when progress is not satisfactory, teacher comments
-   and signature lines.
-2. **The district WSLP form, filled in**: student, grade, teacher, full school email, estimated weekly
-   hours, WSLP meeting date, "Updated for <Month>", and the Semester 1 or Semester 2 course list
-   (course, CEDARS code, credit, certificated teacher, current grade and percent complete, total hours).
-   Birthdate is left blank on purpose: birthdates are never copied from Skyward.
+You choose which students' plans are changing, untick courses that were dropped, tick courses that were
+added (with their start dates), and check CEDARS codes, teachers, credits and weekly hours.
 
-The folder `WLSP DV <YourLastName> <Month Year>` also holds a class SUMMARY (who needs an
-intervention plan), an EMAIL LIST for BCC, a combined REVIEW PDF and a VERIFICATION file.
+Each PDF is titled and named **`Updated WLSP <Month Year> <Student Name>.pdf`** and has:
+1. **Revision Record**: email block (subject `SV - WLSP - Updated Written Student Learning Plan`),
+   plan dates, revision date, reason for revision, every course with its change (Continuing, Added with
+   start date, Removed), CEDARS code, credit, teacher, weekly hours, and whether it meets Washington
+   learning standards and district graduation requirements, a checklist of the WAC 392-550-025(1)(d)
+   elements, and teacher, student and guardian signature lines.
+2. **The district WSLP form, filled in**: student, grade, teacher, full school email, total weekly hours,
+   revision/meeting date, and the Semester 1 or Semester 2 course list. Semester grades are filled only
+   if you tick "Fill in semester grades" at the end of a semester. Birthdate is left blank on purpose.
+
+The folder `WLSP DV <YourLastName> <Month Year>` also holds a SUMMARY of what changed for each student
+(and what still needs fixing), an EMAIL LIST for BCC, a combined REVIEW PDF and a VERIFICATION file.
+
+How the template lines up with WAC 392-550-025, and what to fix on the district form: `docs/WSLP_COMPLIANCE.md`.
 
 **This repository contains no student data, and it must stay that way.** See "Keeping it clean" below.
 
 ## Option A: the WSLP Maker web app (any browser, no AI account needed)
 Open **https://angelamtamas-collab.github.io/WLSP/** (it asks for the staff password), upload your two
-PDFs, review each student (CEDARS codes, credits, Satisfactory, intervention plan, comment), and
-download the finished folder. Everything stays in your browser tab. You can also download
+PDFs, pick the students whose plans are changing, record the changes, and download the finished folder. Everything stays in your browser tab. You can also download
 `app/index.html` and double-click it to open it in Chrome.
 
 The options below and the `mpr/` command-line scripts are carried over from the MPR pilot and still

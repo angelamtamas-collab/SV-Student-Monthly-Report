@@ -44,13 +44,15 @@ review step, and nothing else, separated by semicolons and with no duplicates, r
 and paste into BCC.
 
 ## Updated WSLP (WSLP Maker web app)
+The WSLP is a plan for the whole school year. It is revised only when a student's schedule changes.
 | Field | Rule |
 | --- | --- |
-| File and PDF title | `Updated WLSP <Month Year> <Student Name>` |
+| File and PDF title | `Updated WLSP <Month Year> <Student Name>` (month of the revision) |
+| Which students | Only the students the teacher ticks |
+| Course changes | Unticked course = Removed (dated with the revision date). "Added now" = Added, with its start date. Everything else = Continuing. |
 | Course list | Semester 1 page for September to January, Semester 2 page for February to June (the teacher can switch). First six courses on the form, the rest on a continuation page. |
-| CEDARS code | Taken from the end of the Edgenuity course name when present (e.g. `WA04101`); otherwise the teacher types it. |
-| Credit / teacher / weekly hours | 0.5 credit, the teacher's name, and 5 hours per course by default (editable credit and teacher). Estimated Weekly Hours = total of the courses on the plan. |
-| Semester grade column | Current Actual Grade with letter, and percent complete. |
-| Satisfactory progress | Same district rule as the MPR: passing at least half of the courses. The teacher has the final say. |
-| Intervention Plan | Added when not Satisfactory. At least one WAC 392-550-025(4) strategy must be ticked; the draft plan sets goals for the 27th of next month. It must be put in place within five school days of the evaluation. |
+| CEDARS code | Taken from the end of the Edgenuity course name when present (e.g. `WA04101`); otherwise the teacher types it. Every course needs one. |
+| Credit / teacher / weekly hours | 0.5 credit, the teacher's name and 5 hours per course by default, all editable. Estimated Weekly Hours = total of the courses on the plan. |
+| Standards | "Meets WA learning standards" and "Meets district graduation requirements" default to Yes per course; untick when a course does not. |
+| Semester grade column | Blank unless "Fill in semester grades" is ticked (end of semester). |
 | Birthdate | Never filled in (birthdates are not copied from Skyward). |

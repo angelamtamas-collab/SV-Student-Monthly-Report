@@ -3,7 +3,8 @@
 `index.html` is the whole app in one file: open it in Chrome, Edge, Firefox or Safari 17+,
 from a web link or by double-clicking it. Teachers upload their Skyward report and Edgenuity
 Group Progress PDF, review each student, and download the `WLSP DV <LastName> <Month Year>` folder
-of updated WSLPs (`Updated WLSP <Month Year> <Student Name>.pdf`).
+of revised WSLPs (`Updated WLSP <Month Year> <Student Name>.pdf`). The WSLP covers the school year;
+teachers revise it only for students whose schedules change.
 
 Everything runs inside the browser tab. No files are uploaded or stored anywhere.
 

@@ -68,8 +68,10 @@ table.courses th:first-child,table.courses td:first-child,table.courses th:nth-c
 table.courses td:nth-child(2){white-space:normal}
 table.courses td:nth-child(2){min-width:9em}
 .gradein{width:6.5em;padding:6px 8px;text-align:right}
-.codein{width:6em;padding:6px 8px}.creditin{width:4em;padding:6px 8px}.teacherin{width:10em;padding:6px 8px}
-.plan{margin-top:12px;border-left:4px solid var(--stamp);background:var(--stamp-soft);border-radius:8px;padding:10px 14px}.plan textarea{min-height:120px}
+.codein{width:6em;padding:6px 8px}.creditin{width:4.5em;padding:6px 8px}.teacherin{width:10em;padding:6px 8px}
+textarea.short{min-height:64px}.hoursin{width:4.5em;padding:6px 8px}.datein{width:10em;padding:6px 8px}
+.card.skip>summary .nm{color:var(--muted)}label.inc{display:flex;gap:10px;align-items:center;flex:1 1 200px}label.inc input{width:20px;height:20px}
+tr.removed td:nth-child(2){text-decoration:line-through;color:var(--muted)}
 .recips label,.checks label{display:flex;gap:8px;align-items:flex-start;margin:4px 0;font-size:15px}
 .recips input,.checks input{width:18px;height:18px;margin-top:3px;flex:none}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:16px}
@@ -102,7 +104,7 @@ html.locked header.top,html.locked main,html.locked dialog{display:none}
 </form></div>
 <header class="top">
   <h1>WSLP Maker</h1>
-  <p>Update every student's Written Student Learning Plan for the month in five steps. Upload your Skyward report and your Edgenuity Group Progress page, review each student, and download one updated WSLP per student: a monthly progress page (with an Intervention Plan when needed) followed by the district WSLP form filled in.</p>
+  <p>Revise students' Written Student Learning Plans for the school year when their academic schedule changes. Upload your Skyward report and your Edgenuity Group Progress page, choose the students whose plans are changing, record what changed, and download one updated WSLP per student: a revision record followed by the district WSLP form filled in.</p>
   <div class="privacy">Your files stay in this browser tab. Nothing is uploaded or stored, and closing the tab clears everything, so download your folder before you close it.</div>
 </header>
 <main>
@@ -110,14 +112,21 @@ html.locked header.top,html.locked main,html.locked dialog{display:none}
 
   <section class="step" id="s1">
     <h2><span class="num">1</span>About you and this month</h2>
-    <p class="lead">WSLP updates are run for the 27th of each month, with the monthly progress evaluation.</p>
+    <p class="lead">The WSLP covers the whole school year. Revise it whenever a student's courses change to meet their academic needs.</p>
     <div class="grid">
       <div><label class="f" for="tname">Your name (printed on the signature line)</label><input type="text" id="tname" autocomplete="name" placeholder="e.g. Ms. Rivera"></div>
       <div><label class="f" for="tlast">Your last name (for the folder name)</label><input type="text" id="tlast" placeholder="e.g. Rivera"></div>
-      <div><label class="f" for="month">Update month</label><select id="month"></select></div>
+      <div><label class="f" for="month">Month of this revision (used in file names)</label><select id="month"></select></div>
       <div><label class="f" for="semester">Course list to fill in</label><select id="semester"><option value="1">Semester 1 (Sep to Jan)</option><option value="2">Semester 2 (Feb to Jun)</option></select></div>
       <div><label class="f" for="taken">Date you pulled the data</label><input type="date" id="taken"></div>
-      <div><label class="f" for="evaldate">WSLP meeting / evaluation date</label><input type="date" id="evaldate"></div>
+      <div><label class="f" for="evaldate">Revision date (WSLP meeting date)</label><input type="date" id="evaldate"></div>
+      <div><label class="f" for="planstart">Plan start date (school year)</label><input type="date" id="planstart"></div>
+      <div><label class="f" for="planend">Plan end date (school year)</label><input type="date" id="planend"></div>
+    </div>
+    <label class="f" for="reason">Reason for revision (default for every student; you can change it per student)</label>
+    <textarea id="reason" class="short"></textarea>
+    <label class="autobox" for="fillGrades"><input type="checkbox" id="fillGrades"><span><strong>Fill in semester grades</strong><br><span class="mini">Only at the end of a semester: writes each course's Edgenuity Actual Grade in the Semester Grade column. Leave unticked during the semester.</span></span></label>
+    <div>
     </div>
     <p class="mini" id="folderPreview"></p>
   </section>
@@ -172,15 +181,15 @@ html.locked header.top,html.locked main,html.locked dialog{display:none}
 
   <section class="step" id="s4" aria-disabled="true">
     <h2><span class="num">4</span>Review each student</h2>
-    <p class="lead">Every field is filled in from the rules. Check the flags, add any CEDARS codes, confirm Satisfactory progress, and make sure every comment and intervention plan sounds like you.</p>
+    <p class="lead">Tick only the students whose plans are changing. For each one, mark courses added or dropped, and check the CEDARS codes, teachers and weekly hours. Everything else on the plan stays as it is.</p>
     <ul class="flags" id="globalFlags"></ul>
-    <label class="autobox" for="autoCom"><input type="checkbox" id="autoCom"><span><strong>Auto populate comments and intervention plans</strong><br><span class="mini">Fills each student's comment, and the plan for students not making satisfactory progress, with drafts you can edit. Leave unchecked to write your own.</span></span></label>
+    <div class="toolbar"><button type="button" class="ghost" id="allOn">Select all students</button><button type="button" class="ghost" id="allOff">Clear all</button></div>
     <div id="cards"></div>
   </section>
 
   <section class="step" id="s5" aria-disabled="true">
     <h2><span class="num">5</span>Build and download</h2>
-    <p class="lead">Builds one PDF per student titled "Updated WLSP Month Student Name", checks every grade and percentage against your data, and packages the folder with a class summary that lists who needs an intervention plan and an email list of every student and family address for the month, ready to paste into BCC.</p>
+    <p class="lead">Builds one PDF for each selected student titled "Updated WLSP Month Student Name", checks that every course made it onto the plan, and packages the folder with a summary of what changed and an email list of the student and family addresses, ready to paste into BCC.</p>
     <button type="button" id="build" disabled>Build updated WSLPs</button>
     <div class="prog" aria-hidden="true"><i id="bar"></i></div>
     <div class="status" id="statBuild" role="status"></div>
@@ -188,7 +197,7 @@ html.locked header.top,html.locked main,html.locked dialog{display:none}
       <p id="resultText"></p>
       <div class="toolbar"><button type="button" id="dlZip">Download folder (.zip)</button><button type="button" class="ghost" id="dlSummary">Download class summary PDF</button><button type="button" class="ghost" id="dlEmails">Download email list PDF</button><button type="button" class="ghost" id="dlReview">Download review PDF</button></div>
       <p class="mini" id="dlNote"></p>
-      <p class="mini">Before sending: sign and date each WSLP, fill in the birthdate by hand if your copy needs it (birthdates are never copied from Skyward), and send from your district email using the recipients and subject at the top of each PDF. Intervention plans must be put in place within five school days of the evaluation.</p>
+      <p class="mini">Before sending: sign and date the revision record and the plan, fill in the birthdate by hand if your copy needs it (birthdates are never copied from Skyward), and send from your district email using the recipients and subject at the top of each PDF. Keep the signed copy with the student's ALE records.</p>
     </div>
   </section>
 </main>
