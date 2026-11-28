@@ -42,3 +42,15 @@ Each download folder includes one summary for the teacher (not for families):
 Each download folder also includes an email list: every student and family address ticked in the
 review step, and nothing else, separated by semicolons and with no duplicates, ready to copy
 and paste into BCC.
+
+## Updated WSLP (WSLP Maker web app)
+| Field | Rule |
+| --- | --- |
+| File and PDF title | `Updated WLSP <Month Year> <Student Name>` |
+| Course list | Semester 1 page for September to January, Semester 2 page for February to June (the teacher can switch). First six courses on the form, the rest on a continuation page. |
+| CEDARS code | Taken from the end of the Edgenuity course name when present (e.g. `WA04101`); otherwise the teacher types it. |
+| Credit / teacher / weekly hours | 0.5 credit, the teacher's name, and 5 hours per course by default (editable credit and teacher). Estimated Weekly Hours = total of the courses on the plan. |
+| Semester grade column | Current Actual Grade with letter, and percent complete. |
+| Satisfactory progress | Same district rule as the MPR: passing at least half of the courses. The teacher has the final say. |
+| Intervention Plan | Added when not Satisfactory. At least one WAC 392-550-025(4) strategy must be ticked; the draft plan sets goals for the 27th of next month. It must be put in place within five school days of the evaluation. |
+| Birthdate | Never filled in (birthdates are not copied from Skyward). |

@@ -1,5 +1,11 @@
 # Seaview Monthly Progress Reports (MPR) assistant
 
+> **This repository (WLSP) builds monthly WSLP updates.** The web app in `app/` is the WSLP Maker:
+> it produces one `Updated WLSP <Month Year> <Student Name>.pdf` per student (monthly progress page,
+> intervention plan when needed, and the district WSLP form filled in) in a `WLSP DV <LastName> <Month Year>`
+> folder. Chat assistants should send teachers to https://angelamtamas-collab.github.io/WLSP/ for WSLPs.
+> The privacy rules below apply to WSLPs too. The guided Python flow below still builds MPRs only.
+
 These instructions are for any AI assistant: ChatGPT (Custom GPT, Codex or agent mode),
 Gemini (Gem, Gemini web app or Gemini CLI), Claude, or another tool. `CLAUDE.md` and
 `GEMINI.md` hold the same instructions for the tools that look for those file names.

@@ -13,7 +13,7 @@ const el = (tag, props = {}, ...kids) => {
   return n;
 };
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
-const state = { sky: null, edg: null, students: [], flags: [], built: null, header: null };
+const state = { sky: null, edg: null, students: [], flags: [], built: null, template: null };
 let downloads = null, dirty = false;
 
 // ---------- Step 1 ----------
@@ -24,20 +24,26 @@ let downloads = null, dirty = false;
     sel.append(el("option", { value: v, text: v, selected: k === 0 }));
   }
   const today = new Date(now.getTime() - now.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
-  $("taken").value = today; $("shared").value = today;
-  try { const saved = JSON.parse(localStorage.getItem("mpr-teacher") || "{}"); if (saved.name) $("tname").value = saved.name; if (saved.last) $("tlast").value = saved.last; } catch (e) {}
+  $("taken").value = today; $("evaldate").value = today;
+  try { const saved = JSON.parse(localStorage.getItem("wslp-teacher") || "{}"); if (saved.name) $("tname").value = saved.name; if (saved.last) $("tlast").value = saved.last; } catch (e) {}
   for (const id of ["tname", "tlast", "month", "taken"]) $(id).addEventListener("input", step1);
+  $("month").addEventListener("input", () => { $("semester").value = String(core.semesterFor($("month").value)); });
+  $("semester").value = String(core.semesterFor($("month").value));
+  $("tname").addEventListener("change", () => { for (const st of state.students) for (const r of st.courses) if (!r.teacherEdited) r.teacher = $("tname").value.trim(); });
   step1();
 }
 function step1() {
   const last = $("tlast").value.trim();
-  try { localStorage.setItem("mpr-teacher", JSON.stringify({ name: $("tname").value.trim(), last })); } catch (e) {}
-  $("folderPreview").textContent = last ? `Your folder will be named "MPR DV ${last} ${$("month").value}".` : "Enter your last name to continue.";
+  try { localStorage.setItem("wslp-teacher", JSON.stringify({ name: $("tname").value.trim(), last })); } catch (e) {}
+  $("folderPreview").textContent = last ? `Your folder will be named "${folderName()}". Each file is named "Updated ${core.DOC_LABEL} ${$("month").value} Student Name.pdf".` : "Enter your last name to continue.";
   const ok = !!last;
   mark(1, ok); enable("s2", ok); enable("s3", ok);
   refreshBuild();
 }
 const monthName = () => $("month").value.split(" ")[0];
+const folderName = () => `${core.DOC_LABEL} DV ${$("tlast").value.trim()} ${$("month").value}`;
+// Goals in an intervention plan run to the 27th of the next month.
+const nextMonthText = () => { const i = MONTHS.indexOf(monthName()); return `${MONTHS[(i + 1) % 12]} 27`; };
 const usDate = id => { const v = $(id).value; if (!v) return ""; const [y, m, d] = v.split("-"); return `${m}/${d}/${y}`; };
 const takenText = () => usDate("taken");
 function enable(id, on) { $(id).setAttribute("aria-disabled", on ? "false" : "true"); }
@@ -102,9 +108,12 @@ function combine() {
   const { students, flags } = core.combine(state.edg, state.sky);
   const auto = $("autoCom").checked, prev = new Map(state.students.map(s => [s.key, s]));
   for (const s of students) {
+    core.prepareWslp(s, $("tname").value.trim());
     const old = prev.get(s.key);
     if (old && old.commentSource === "edited") { s.comment = old.comment; s.commentSource = "edited"; }
     else { s.comment = auto ? core.draftComment(s) : ""; s.commentSource = auto ? "quick draft" : "not written"; }
+    if (old && old.plan.source === "edited") s.plan = old.plan;
+    else if (!s.satisfactory && auto) { s.plan.text = core.draftPlan(s, nextMonthText()); s.plan.source = "quick draft"; }
   }
   dirty = true;
   state.students = students; state.flags = flags; state.built = null; $("result").hidden = true;
@@ -124,50 +133,67 @@ function card(st) {
   const refreshChips = () => {
     const c = [el("span", { class: "chip", text: st.grade ? "Grade " + st.grade : "No grade" })];
     if (st.flags.length) c.push(el("span", { class: "chip warn", text: st.flags.length + (st.flags.length === 1 ? " flag" : " flags") }));
-    c.push(el("span", { class: "chip" + (st.satisfactory ? " good" : ""), text: st.satisfactory ? "Satisfactory" : "Not satisfactory" }));
+    c.push(el("span", { class: "chip" + (st.satisfactory ? " good" : " warn"), text: st.satisfactory ? "Satisfactory" : "Intervention plan" }));
     c.push(el("span", { class: "chip", text: st.recipients.filter(r => r.send).length + " recipients" }));
     c.push(el("span", { class: "chip", text: "Comment: " + st.commentSource }));
+    if (!st.satisfactory) c.push(el("span", { class: "chip" + (st.plan.text.trim() ? "" : " warn"), text: "Plan: " + st.plan.source }));
     chips.replaceChildren(...c);
   };
   const build = () => {
     body.replaceChildren();
     if (st.flags.length) body.append(el("ul", { class: "flags" }, st.flags.map(f => el("li", { text: f }))));
-    const regrade = () => { core.proposeChecks(st); if (st.commentSource === "quick draft") st.comment = core.draftComment(st); build(); refreshChips(); };
+    const regrade = () => { core.proposeChecks(st); core.prepareWslp(st, $("tname").value.trim()); if (st.commentSource === "quick draft") st.comment = core.draftComment(st); if (st.plan.source === "quick draft") st.plan.text = core.draftPlan(st, nextMonthText()); build(); refreshChips(); };
     const gradeCell = r => {
       if (!r.started) return el("td", { text: "—" });
       const inp = el("input", { type: "number", class: "gradein", min: "0", max: "110", step: "0.1", value: r.actual.toFixed(1), "aria-label": "Actual grade for " + r.course,
         onchange: e => { const v = parseFloat(e.target.value); if (isNaN(v) || v < 0 || v > 110) { e.target.value = r.actual.toFixed(1); return; } r.actual = Math.round(v * 10) / 10; core.applyGrade(r); regrade(); } });
       return el("td", {}, inp, r.actual !== r.edgActual ? el("div", { class: "mini", text: "Edgenuity: " + r.edgActual.toFixed(1) + "%" }) : null);
     };
+    const field = (r, key, label, cls, onEdit) => el("td", {}, el("input", { type: "text", class: cls, value: r[key] ?? "", "aria-label": label + " for " + r.course, oninput: e => { r[key] = e.target.value; onEdit && onEdit(); } }));
     const rows = st.courses.map(r => el("tr", {},
       el("td", {}, el("input", { type: "checkbox", checked: r.keep, "aria-label": "Include " + r.course, onchange: e => { r.keep = e.target.checked; regrade(); } })),
-      el("td", { text: r.course }), gradeCell(r),
+      el("td", { text: r.course }),
+      field(r, "code", "CEDARS code", "codein"), field(r, "credit", "Credit", "creditin"),
+      field(r, "teacher", "Certificated teacher", "teacherin", () => { r.teacherEdited = true; }),
+      gradeCell(r),
       el("td", {}, r.started ? el("input", { type: "checkbox", checked: r.passFail, "aria-label": "Pass/Fail at 50% for " + r.course, onchange: e => { r.passFail = e.target.checked; core.applyGrade(r); regrade(); } }) : null),
-      el("td", { text: r.letter }), el("td", { class: "mini", text: r.started ? r.overall.toFixed(1) + "%" : "—" }),
+      el("td", { text: r.letter }),
       el("td", { text: r.started ? r.percent + "%" : "0%" }), el("td", { text: r.goalLabel.replace("Goal: ", "") }),
       el("td", { text: r.started ? (r.completeOk ? "Yes" : "No") : "No" })));
     body.append(el("div", { class: "scroll" }, el("table", { class: "courses" },
-      el("thead", {}, el("tr", {}, ["On report", "Course", "Actual grade", "P/F", "Grade", "Overall", "Complete", "Goal", "On target"].map(h => el("th", { text: h })))),
+      el("thead", {}, el("tr", {}, ["On WSLP", "Course", "CEDARS code", "Credit", "Certificated teacher", "Actual grade", "P/F", "Grade", "Complete", "Goal", "On target"].map(h => el("th", { text: h })))),
       el("tbody", {}, rows))),
-      el("p", { class: "mini", text: "Type in the Actual grade box to add extra credit. Tick P/F to grade a course Pass/Fail (passes at 50%). Overall is shown for comparison only and is not on the report." }));
+      el("p", { class: "mini", text: "The first six courses fill the Semester " + $("semester").value + " list on the WSLP; any more go on a continuation page. Fill in CEDARS codes that Edgenuity doesn't show. Type in the Actual grade box to add extra credit; tick P/F to grade Pass/Fail (passes at 50%)." }));
     const recips = el("div", { class: "recips" }, el("label", { class: "f", text: "Email recipients (untick anyone who must not receive it)" }),
       st.recipients.length ? st.recipients.map(r => el("label", {}, el("input", { type: "checkbox", checked: r.send, onchange: e => { r.send = e.target.checked; refreshChips(); } }),
         el("span", { text: `${r.name} (${r.relationship}) ${r.email}` }))) : el("p", { class: "mini", text: "No email on file." }));
     const att = { absent: `Absent${st.noContact ? " with no contact" : ""}: ${core.formatDates(st.absenceDates)}`, post_checkins: "Meets attendance requirements; needs to post check-ins in Edgenuity", ok: "No attendance concerns", unknown: "Unknown (not in Skyward)" }[st.attendance];
     const checks = el("div", { class: "checks" },
-      el("label", { class: "f", text: "Satisfactory monthly progress" }),
-      el("p", { class: "mini", text: "Proposed by district policy: Yes when passing at least half of the courses on the report (not-started courses count as not passing)." }),
-      ...[["Yes", true], ["No", false]].map(([t, v]) => el("label", {}, el("input", { type: "radio", name: "sat-" + st.key, checked: st.satisfactory === v, onchange: () => { st.satisfactory = v; refreshChips(); } }), el("span", { text: t }))),
-      el("label", { class: "f", text: "Concerns" }),
-      ...core.CONCERNS.map(([k, t]) => el("label", {}, el("input", { type: "checkbox", checked: st.concerns.has(k), onchange: e => { e.target.checked ? st.concerns.add(k) : st.concerns.delete(k); } }), el("span", { text: t }))),
+      el("label", { class: "f", text: "Satisfactory monthly progress toward the WSLP" }),
+      el("p", { class: "mini", text: "Proposed by district policy: Yes when passing at least half of the courses on the plan (not-started courses count as not passing). No adds an Intervention Plan." }),
+      ...[["Yes", true], ["No (add an Intervention Plan)", false]].map(([t, v]) => el("label", {}, el("input", { type: "radio", name: "sat-" + st.key, checked: st.satisfactory === v, onchange: () => {
+        st.satisfactory = v; core.prepareWslp(st, $("tname").value.trim());
+        if (!v && !st.plan.text.trim()) { st.plan.text = core.draftPlan(st, nextMonthText()); st.plan.source = "quick draft"; }
+        build(); refreshChips(); } }), el("span", { text: t }))),
       el("p", { class: "mini", text: "Attendance: " + att }));
     body.append(el("div", { class: "two" }, recips, checks));
-    const ta = el("textarea", { id: "c-" + st.key, "aria-label": "Comment for " + st.name, placeholder: "Write your comment for " + st.name + " here, or tick Auto populate comments above.", oninput: e => { st.comment = e.target.value; st.commentSource = "edited"; refreshChips(); } });
+    if (!st.satisfactory) {
+      const pta = el("textarea", { id: "p-" + st.key, "aria-label": "Intervention plan for " + st.name, placeholder: "Write the plan: what will change, the goals, and when you'll review it.", oninput: e => { st.plan.text = e.target.value; st.plan.source = "edited"; refreshChips(); } });
+      pta.value = st.plan.text;
+      body.append(el("div", { class: "plan" },
+        el("label", { class: "f", text: "Intervention Plan (WAC 392-550-025(4)): tick at least one" }),
+        el("div", { class: "checks" }, core.STRATEGIES.map(([k, t]) => el("label", {}, el("input", { type: "checkbox", checked: st.plan.strategies.has(k), onchange: e => {
+          e.target.checked ? st.plan.strategies.add(k) : st.plan.strategies.delete(k);
+          if (st.plan.source === "quick draft") { st.plan.text = core.draftPlan(st, nextMonthText()); pta.value = st.plan.text; } refreshChips(); } }), el("span", { text: t })))),
+        el("label", { class: "f", for: "p-" + st.key, text: "Plan details" }), pta,
+        el("div", { class: "toolbar" }, el("button", { type: "button", class: "ghost", onclick: () => { st.plan.text = core.draftPlan(st, nextMonthText()); st.plan.source = "quick draft"; pta.value = st.plan.text; refreshChips(); } }, "Draft plan"))));
+    }
+    const ta = el("textarea", { id: "c-" + st.key, "aria-label": "Comment for " + st.name, placeholder: "Write your comment for " + st.name + " here, or tick Auto populate above.", oninput: e => { st.comment = e.target.value; st.commentSource = "edited"; refreshChips(); } });
     ta.value = st.comment;
-    body.append(el("label", { class: "f", for: "c-" + st.key, text: "Additional comments" }), ta,
+    body.append(el("label", { class: "f", for: "c-" + st.key, text: "Teacher comments" }), ta,
       el("div", { class: "toolbar" },
         el("button", { type: "button", class: "ghost", onclick: () => { st.comment = core.draftComment(st); st.commentSource = "quick draft"; ta.value = st.comment; refreshChips(); } }, "Quick draft"),
-        el("button", { type: "button", class: "ghost", onclick: () => previewOne(st) }, "Preview report")));
+        el("button", { type: "button", class: "ghost", onclick: () => previewOne(st) }, "Preview WSLP")));
   };
   st.rerender = () => { if (d.open) build(); refreshChips(); };
   d.addEventListener("toggle", () => { if (d.open && !body.childElementCount) build(); });
@@ -180,21 +206,24 @@ $("autoCom").addEventListener("change", e => {
   for (const st of state.students) {
     if (on && !st.comment.trim()) { st.comment = core.draftComment(st); st.commentSource = "quick draft"; }
     else if (!on && st.commentSource === "quick draft") { st.comment = ""; st.commentSource = "not written"; }
+    if (on && !st.satisfactory && !st.plan.text.trim()) { st.plan.text = core.draftPlan(st, nextMonthText()); st.plan.source = "quick draft"; }
+    else if (!on && st.plan.source === "quick draft") { st.plan.text = ""; st.plan.source = "not written"; }
     st.rerender && st.rerender(); const ta = $("c-" + st.key); if (ta) ta.value = st.comment;
   }
 });
 
 // ---------- Build ----------
 function refreshBuild() { $("build").disabled = !(state.students.length && $("tlast").value.trim()); }
-async function headerPng() {
-  if (!state.header) state.header = new Uint8Array(await (await fetch("header.png")).arrayBuffer());
-  return state.header;
+async function templateBytes() {
+  if (!state.template) state.template = new Uint8Array(await (await fetch("../../templates/WSLP_26-27_Template.pdf")).arrayBuffer());
+  return state.template;
 }
-const opts = async () => ({ month: $("month").value, subject: `SV - MPR - ${monthName()} Overviews`, dateTaken: takenText(), dateShared: usDate("shared"), teacher: $("tname").value.trim(), headerPng: await headerPng() });
+const opts = async () => ({ month: $("month").value, label: core.DOC_LABEL, subject: `SV - ${core.DOC_LABEL} - ${monthName()} Update`, dateTaken: takenText(), evalDate: usDate("evaldate"),
+  semester: Number($("semester").value), teacher: $("tname").value.trim(), templateBytes: await templateBytes() });
 
 $("build").addEventListener("click", async () => {
   const btn = $("build"); btn.disabled = true; $("result").hidden = true;
-  const o = await opts(), month = $("month").value, folder = `MPR DV ${$("tlast").value.trim()} ${month}`;
+  const o = await opts(), month = $("month").value, folder = folderName();
   const zip = new JSZip(), dir = zip.folder(folder), review = await PDFLib.PDFDocument.create();
   const problems = []; let i = 0;
   try {
@@ -202,14 +231,16 @@ $("build").addEventListener("click", async () => {
       status("statBuild", `Building ${st.name} (${++i} of ${state.students.length})…`);
       $("bar").style.width = (100 * i / state.students.length) + "%";
       if (!st.comment.trim()) problems.push(`${st.name}: comment is empty`);
+      if (!st.satisfactory && !st.plan.text.trim()) problems.push(`${st.name}: intervention plan is empty`);
+      if (!st.satisfactory && !st.plan.strategies.size) problems.push(`${st.name}: no intervention strategy ticked`);
       if (!st.recipients.some(r => r.send)) problems.push(`${st.name}: no email recipients selected`);
-      const bytes = await core.buildReport(PDFLib, st, o);
-      problems.push(...core.verifyText(st, await core.pdfText(pdfjsLib, bytes)));
-      dir.file(core.fileName(st, state.students, month), bytes);
+      const bytes = await core.buildWslp(PDFLib, st, o);
+      problems.push(...core.verifyWslpText(st, await core.pdfText(pdfjsLib, bytes)));
+      dir.file(core.wslpFileName(st, month), bytes);
       const src = await PDFLib.PDFDocument.load(bytes);
       (await review.copyPages(src, src.getPageIndices())).forEach(p => review.addPage(p));
     }
-    const verification = `${state.students.length} reports built for ${month}\n` + (problems.length ? problems.join("\n") : "Every grade and percentage matched the uploaded data.") +
+    const verification = `${state.students.length} updated WSLPs built for ${month}\n` + (problems.length ? problems.join("\n") : "Every grade and percentage matched the uploaded data.") +
       (state.flags.length ? "\n\nNotes:\n" + state.flags.join("\n") : "");
     dir.file(`VERIFICATION ${month}.txt`, verification);
     status("statBuild", "Building the class summary…");
@@ -218,7 +249,7 @@ $("build").addEventListener("click", async () => {
     const emails = await core.buildEmailList(PDFLib, state.students, o);
     dir.file(`EMAIL LIST ${month}.pdf`, emails);
     state.built = { zip: await zip.generateAsync({ type: "blob" }), review: new Blob([await review.save()], { type: "application/pdf" }), summary: new Blob([summary], { type: "application/pdf" }), emails: new Blob([emails], { type: "application/pdf" }), folder };
-    $("resultText").textContent = problems.length ? `${state.students.length} reports built. Check these first: ${problems.join("; ")}` : `${state.students.length} reports built. Every grade and percentage matched your data.`;
+    $("resultText").textContent = problems.length ? `${state.students.length} WSLPs built. Check these first: ${problems.join("; ")}` : `${state.students.length} WSLPs built. Every grade and percentage matched your data.`;
     $("result").hidden = false; status("statBuild", "", ""); mark(5, true);
     $("dlNote").textContent = "";
   } catch (e) { status("statBuild", "Something went wrong while building: " + e.message, "bad"); }
@@ -239,7 +270,7 @@ async function previewOne(st) {
   const dlg = $("preview"); $("pvTitle").textContent = st.name; $("pvBody").replaceChildren(el("p", { class: "mini", text: "Drawing preview…", style: "padding:14px" }));
   dlg.showModal();
   try {
-  const bytes = await core.buildReport(PDFLib, st, await opts());
+  const bytes = await core.buildWslp(PDFLib, st, await opts());
   const doc = await pdfjsLib.getDocument({ data: bytes, verbosity: 0 }).promise;
   const canvases = [];
   for (let p = 1; p <= doc.numPages; p++) {
