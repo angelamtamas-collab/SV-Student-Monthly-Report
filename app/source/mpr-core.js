@@ -635,7 +635,7 @@ export function prepareWslp(st, o = {}) {
 const hoursOf = list => list.reduce((n, r) => n + (Number(r.hours) || 0), 0);
 export function wslpChanges(st, revDate) {
   const kept = st.courses.filter(r => r.keep);
-  const removed = [...st.courses.filter(r => !r.keep).map(r => ({ course: r.course, code: r.code, note: "" })),
+  const removed = [...st.courses.filter(r => !r.keep && !r.droppedBefore).map(r => ({ course: r.course, code: r.code, note: "" })),
     ...String(st.removedText || "").split("\n").map(s => s.trim()).filter(Boolean).map(s => ({ course: s, code: "", note: "" }))];
   return { kept, added: kept.filter(r => r.added), removed, total: hoursOf(kept), revDate };
 }
@@ -644,7 +644,10 @@ export async function buildWslp(PDFLib, st, opt) {
   const { PDFDocument, StandardFonts, rgb } = PDFLib;
   const doc = await PDFDocument.create();
   const title = `Updated ${DOC_LABEL} ${opt.month} ${st.name}`;
-  doc.setTitle(title); doc.setAuthor("Seaview Academy"); doc.setSubject(`Written Student Learning Plan ${st.startDate || ""} to ${opt.planEnd || ""}, revised ${opt.revDate || opt.month}`);
+  doc.setTitle(title); doc.setAuthor("Seaview Academy"); doc.setKeywords([`${DOC_LABEL} updated ${opt.month}`, `Revised ${opt.revDate || ""}`]);
+  // What the teacher typed, so next time's import can bring it back (stays inside this PDF only).
+  doc.getInfoDict().set(PDFLib.PDFName.of("WSLPData"), PDFLib.PDFHexString.fromText(JSON.stringify(wslpData(st, opt))));
+  doc.setSubject(`Written Student Learning Plan ${st.startDate || ""} to ${opt.planEnd || ""}, revised ${opt.revDate || opt.month}`);
   const black = rgb(0, 0, 0), blue = rgb(0.05, 0.15, 0.45), grey = rgb(0.3, 0.3, 0.3), white = rgb(1, 1, 1);
   const ch = wslpChanges(st, opt.revDate), kept = ch.kept;
   const sem = opt.semester || semesterFor(opt.month);
@@ -789,6 +792,55 @@ export async function buildWslp(PDFLib, st, opt) {
     }
   }
   return doc.save();
+}
+
+// ---------- Import from earlier updated WSLPs ----------
+function wslpData(st, opt) {
+  return { v: 1, name: st.name, key: st.key, startDate: st.startDate || "", revDate: opt.revDate || "", month: opt.month,
+    courses: st.courses.filter(r => r.keep).map(r => ({ course: r.course, code: r.code || "", credit: String(r.credit ?? ""), teacher: r.teacher || "",
+      hours: Number(r.hours) || 0, standards: !!r.standards, gradReq: !!r.gradReq, effective: r.effective || "" })),
+    removed: st.courses.filter(r => !r.keep).map(r => r.course) };
+}
+const NAME_FROM_TITLE = /^Updated\s+\S+\s+[A-Za-z]+\s+\d{4}\s+(.+)$/;
+// Reads one earlier "Updated WLSP ..." PDF. Returns null when it is not one.
+export async function readPreviousWslp(pdfjsLib, bytes) {
+  const pdf = await pdfjsLib.getDocument({ data: bytes, verbosity: 0, isEvalSupported: false }).promise;
+  const meta = await pdf.getMetadata().catch(() => ({ info: {} }));
+  const info = meta.info || {}, raw = info.Custom && info.Custom.WSLPData;
+  if (raw) { try { const d = JSON.parse(raw); if (d && d.name) return d; } catch (e) {} }
+  // Older files without embedded data: read the name from the title and the start date from page 1.
+  const m = NAME_FROM_TITLE.exec(String(info.Title || "").trim());
+  if (!m) return null;
+  const page = await pdf.getPage(1), tc = await page.getTextContent(), text = tc.items.map(i => i.str).join(" ");
+  const sd = /Plan dates:\s*(\d\d\/\d\d\/\d{4})/.exec(text), rv = /Revision date:\s*(\d\d\/\d\d\/\d{4})/.exec(text);
+  return { v: 0, name: m[1].trim(), startDate: sd ? sd[1] : "", revDate: rv ? rv[1] : "", courses: [] };
+}
+const usTime = s => { const m = /^(\d\d)\/(\d\d)\/(\d{4})$/.exec(s || ""); return m ? Date.UTC(+m[3], +m[1] - 1, +m[2]) : 0; };
+// Keep the most recent record per student.
+export function mergePrevious(map, d) {
+  const k = d.name.toLowerCase(), old = map.get(k);
+  if (!old || usTime(d.revDate) >= usTime(old.revDate)) map.set(k, d);
+}
+// Fill a student's blanks from an earlier WSLP. Never replaces a start date or anything already typed.
+export function applyPrevious(st, d) {
+  if (!d) return false;
+  if (!st.startDate && d.startDate) st.startDate = d.startDate;
+  const byName = new Map((d.courses || []).map(c => [c.course.toLowerCase(), c]));
+  const dropped = new Set((d.removed || []).map(c => c.toLowerCase()));
+  for (const r of st.courses) if (dropped.has(r.course.toLowerCase()) && !r.edited && !byName.has(r.course.toLowerCase())) { r.keep = false; r.droppedBefore = true; }
+  for (const r of st.courses) {
+    const c = byName.get(r.course.toLowerCase()); if (!c) continue;
+    if (!r.code && c.code) r.code = c.code;
+    if (!r.edited) {
+      if (c.credit) r.credit = c.credit;
+      if (c.teacher) { r.teacher = c.teacher; r.teacherEdited = true; }
+      if (c.hours) r.hours = c.hours;
+      r.standards = c.standards; r.gradReq = c.gradReq;
+    }
+    if (!r.effective && c.effective) r.effective = c.effective;
+  }
+  st.imported = d.revDate || d.month || "earlier WSLP";
+  return true;
 }
 
 export function verifyWslpText(st, text) {

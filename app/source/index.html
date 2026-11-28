@@ -128,6 +128,10 @@ html.locked header.top,html.locked main,html.locked dialog{display:none}
     <div>
     </div>
     <p class="mini" id="folderPreview"></p>
+    <label class="f">Import start dates from earlier updated WSLPs (optional)</label>
+    <p class="mini">Add the last updated WSLP PDFs, or the whole downloaded .zip folder. Start dates, CEDARS codes, credits, teachers and weekly hours are brought back for each student. Anything you have already typed is never replaced.</p>
+    <div class="drop" id="dropPrev"><strong>Drop earlier WSLP PDFs or the .zip here</strong><span class="mini">or</span><br><button type="button" class="ghost" id="pickPrev">Choose files</button><input type="file" id="filePrev" multiple accept="application/pdf,.pdf,.zip,application/zip"></div>
+    <div class="status" id="statPrev" role="status"></div>
   </section>
 
   <section class="step" id="s2" aria-disabled="true">

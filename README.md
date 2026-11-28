@@ -11,7 +11,8 @@ plans stay on the Monthly Progress Report (MPR Maker, in the SV-MPR-pilot reposi
 | Student details + emails | Skyward **Information Report** (Family Members), PDF | Grade level, student and family emails |
 | WSLP template | `templates/WSLP_26-27_Template.pdf` (built into the web app) | The district WSLP form |
 
-Students enroll on a rolling basis, so you type each student's start date; the app never fills it in or changes it.
+Students enroll on a rolling basis, so you type each student's start date once; the app never fills it in or changes it.
+Next time, drop the earlier updated WSLPs (PDFs or the .zip) into step 1 and every start date carries forward.
 You choose which students' plans are changing, untick courses that were dropped, tick courses that were
 added (with their start dates), and check CEDARS codes, teachers, credits and weekly hours.
 

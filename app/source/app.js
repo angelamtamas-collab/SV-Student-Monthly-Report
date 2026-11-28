@@ -13,7 +13,7 @@ const el = (tag, props = {}, ...kids) => {
   return n;
 };
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
-const state = { sky: null, edg: null, students: [], flags: [], built: null, template: null };
+const state = { sky: null, edg: null, students: [], flags: [], built: null, template: null, previous: new Map() };
 let downloads = null, dirty = false;
 
 // ---------- Step 1 ----------
@@ -30,6 +30,14 @@ let downloads = null, dirty = false;
   try { const saved = JSON.parse(localStorage.getItem("wslp-teacher") || "{}"); if (saved.name) $("tname").value = saved.name; if (saved.last) $("tlast").value = saved.last; } catch (e) {}
   for (const id of ["tname", "tlast", "month", "taken"]) $(id).addEventListener("input", step1);
   $("month").addEventListener("input", () => { $("semester").value = String(core.semesterFor($("month").value)); });
+  // The month in every title is the month of the revision date.
+  const syncMonth = () => {
+    const v = $("evaldate").value; if (!v) return;
+    const [y, m] = v.split("-"), label = `${MONTHS[+m - 1]} ${y}`;
+    if (![...sel.options].some(o => o.value === label)) sel.append(el("option", { value: label, text: label }));
+    sel.value = label; $("semester").value = String(core.semesterFor(label)); step1();
+  };
+  $("evaldate").addEventListener("change", syncMonth); syncMonth();
   $("semester").value = String(core.semesterFor($("month").value));
   $("tname").addEventListener("change", () => { for (const st of state.students) { for (const r of st.courses) if (!r.teacherEdited) r.teacher = $("tname").value.trim(); st.rerender && st.rerender(); } });
   $("reason").addEventListener("change", () => { for (const st of state.students) if (!st.reasonEdited) { st.reason = $("reason").value.trim() || core.DEFAULT_REASON; st.rerender && st.rerender(); } });
@@ -43,8 +51,8 @@ function step1() {
   mark(1, ok); enable("s2", ok); enable("s3", ok);
   refreshBuild();
 }
-const monthName = () => $("month").value.split(" ")[0];
-const folderName = () => `${core.DOC_LABEL} DV ${$("tlast").value.trim()} ${$("month").value}`;
+function monthName() { return $("month").value.split(" ")[0]; }
+function folderName() { return `${core.DOC_LABEL} DV ${$("tlast").value.trim()} ${$("month").value}`; }
 const schoolYear = () => { const b = Number($("planend").value.slice(0, 4)); return b ? `${b - 1}-${String(b).slice(2)}` : ""; };
 const usDate = id => { const v = $(id).value; if (!v) return ""; const [y, m, d] = v.split("-"); return `${m}/${d}/${y}`; };
 const takenText = () => usDate("taken");
@@ -104,6 +112,37 @@ wireDrop("dropEdg", "pickEdg", "fileEdg", async f => {
   } catch (e) { state.edg = null; mark(3, false); status("statEdg", e.message, "bad"); }
 });
 
+// ---------- Previous WSLPs (optional) ----------
+{
+  const drop = $("dropPrev"), input = $("filePrev");
+  $("pickPrev").addEventListener("click", () => input.click());
+  input.addEventListener("change", async () => { await importPrevious([...input.files]); input.value = ""; });
+  drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); importPrevious([...e.dataTransfer.files]); });
+}
+async function importPrevious(files) {
+  status("statPrev", "Reading " + files.length + " file(s)…");
+  let read = 0, skipped = 0;
+  const handle = async (name, bytes) => {
+    if (!/\.pdf$/i.test(name)) return;
+    try { const d = await core.readPreviousWslp(pdfjsLib, bytes); if (d) { core.mergePrevious(state.previous, d); read++; } else skipped++; } catch (e) { skipped++; }
+  };
+  for (const f of files) {
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    if (/\.zip$/i.test(f.name)) {
+      const z = await JSZip.loadAsync(bytes);
+      for (const entry of Object.values(z.files)) if (!entry.dir && /(^|\/)Updated [^/]*\.pdf$/i.test(entry.name)) await handle(entry.name, await entry.async("uint8array"));
+    } else await handle(f.name, bytes);
+  }
+  let applied = 0;
+  for (const st of state.students) if (core.applyPrevious(st, state.previous.get(st.name.toLowerCase()))) { applied++; st.rerender && st.rerender(); }
+  const withDates = [...state.previous.values()].filter(d => d.startDate).length;
+  const msg = `Read ${read} earlier WSLP(s) for ${state.previous.size} student(s); ${withDates} have start dates.` + (skipped ? ` ${skipped} file(s) were not updated WSLPs and were skipped.` : "") +
+    (state.students.length ? ` Filled in ${applied} student(s) below.` : " They will be filled in when you upload this month's exports.");
+  status("statPrev", msg, read ? "ok" : "bad");
+}
+
 // ---------- Step 4: review ----------
 function combine() {
   if (!state.sky || !state.edg) return;
@@ -114,9 +153,11 @@ function combine() {
     if (old) {   // re-uploading a file keeps everything typed so far, including start dates
       s.include = old.include; s.reason = old.reason; s.reasonEdited = old.reasonEdited; s.removedText = old.removedText; s.startDate = old.startDate;
       const oc = new Map(old.courses.map(r => [r.course, r]));
-      for (const r of s.courses) { const o = oc.get(r.course); if (o) for (const k of ["keep", "code", "credit", "teacher", "teacherEdited", "hours", "added", "effective", "standards", "gradReq"]) r[k] = o[k]; }
+      for (const r of s.courses) { const o = oc.get(r.course); if (o) for (const k of ["keep", "code", "credit", "teacher", "teacherEdited", "hours", "added", "effective", "standards", "gradReq", "edited"]) r[k] = o[k]; }
+      s.imported = old.imported;
     }
     core.prepareWslp(s, { teacher: $("tname").value.trim(), reason: $("reason").value.trim() });
+    core.applyPrevious(s, state.previous.get(s.name.toLowerCase()));
     s.flags = s.flags.map(f => f.replace("leave it off the report", "leave it off the plan"));
   }
   for (let k = 0; k < flags.length; k++) flags[k] = flags[k].replace("no report will be made", "no WSLP will be made");
@@ -144,6 +185,8 @@ function card(st) {
     const ch = core.wslpChanges(st), warn = core.wslpWarnings(st);
     const c = [el("span", { class: "chip", text: st.grade ? "Grade " + st.grade : "No grade" })];
     if (!st.include) c.push(el("span", { class: "chip", text: "Not revising" }));
+    c.push(st.startDate ? el("span", { class: "chip", text: "Start " + st.startDate }) : el("span", { class: "chip warn", text: "No start date" }));
+    if (st.imported) c.push(el("span", { class: "chip good", text: "From WSLP of " + st.imported }));
     if (st.flags.length) c.push(el("span", { class: "chip warn", text: st.flags.length + (st.flags.length === 1 ? " flag" : " flags") }));
     c.push(el("span", { class: "chip", text: `${ch.kept.length} courses, ${ch.total} hrs/week` }));
     if (ch.added.length || ch.removed.length) c.push(el("span", { class: "chip good", text: `${ch.added.length} added, ${ch.removed.length} removed` }));
@@ -157,10 +200,10 @@ function card(st) {
     body.append(el("div", { class: "startrow" }, el("label", { class: "f", for: "sd-" + st.key, text: "Student's WSLP start date (enrollment date, typed by you)" }),
       el("input", { type: "date", id: "sd-" + st.key, class: "datein", value: isoDate(st.startDate), onchange: e => { st.startDate = usFromIso(e.target.value); refreshChips(); } }),
       el("p", { class: "mini", text: "Rolling enrollment: type the date this student's plan started. The app never fills in or changes it; it prints on the revision record and replaces the printed 9/3/2026 on the district form." })));
-    const field = (r, key, label, cls, type = "text", onEdit) => el("td", {}, el("input", { type, class: cls, value: r[key] ?? "", "aria-label": label + " for " + r.course, oninput: e => { r[key] = e.target.value; onEdit && onEdit(); refreshChips(); } }));
+    const field = (r, key, label, cls, type = "text", onEdit) => el("td", {}, el("input", { type, class: cls, value: r[key] ?? "", "aria-label": label + " for " + r.course, oninput: e => { r[key] = e.target.value; r.edited = true; onEdit && onEdit(); refreshChips(); } }));
     const tick = (r, key, label, after) => el("td", {}, el("input", { type: "checkbox", checked: !!r[key], "aria-label": label + " for " + r.course, onchange: e => { r[key] = e.target.checked; after ? after() : refreshChips(); } }));
     const rows = st.courses.map(r => el("tr", { class: r.keep ? "" : "removed" },
-      tick(r, "keep", "Keep on the plan", () => build()),
+      tick(r, "keep", "Keep on the plan", () => { r.droppedBefore = false; build(); }),
       el("td", { text: r.course }),
       field(r, "code", "CEDARS code", "codein"), field(r, "credit", "Credit", "creditin"),
       field(r, "teacher", "Certificated teacher", "teacherin", "text", () => { r.teacherEdited = true; }),
