@@ -858,8 +858,21 @@ export async function readPreviousWslp(pdfjsLib, bytes) {
 }
 const usTime = s => { const m = /^(\d\d)\/(\d\d)\/(\d{4})$/.exec(s || ""); return m ? Date.UTC(+m[3], +m[1] - 1, +m[2]) : 0; };
 // Keep the most recent record per student.
+// "Doe, Jane" / "Jane M. Doe" / "JANE DOE" -> "jane doe"
+export function nameKey(name) {
+  let n = String(name || "").trim();
+  if (n.includes(",")) { const [l, f] = n.split(","); n = `${f} ${l}`; }
+  const p = n.toLowerCase().replace(/[^a-z' -]/g, " ").split(/\s+/).filter(Boolean);
+  return p.length ? (p.length > 1 ? `${p[0]} ${p[p.length - 1]}` : p[0]) : "";
+}
+// "English 12A (Lincoln)" and "ELA 12A" match; codes and punctuation are ignored.
+export function courseKey(c) {
+  return String(c || "").toLowerCase().replace(/\(lincoln\)/g, "").replace(/\b(wa)?\d{5}\b/g, "")
+    .replace(/\benglish( language arts)?\b|\blanguage arts\b/g, "ela").replace(/\bphysical education\b/g, "pe").replace(/\bmathematics\b/g, "math")
+    .replace(/[^a-z0-9]/g, "");
+}
 export function mergePrevious(map, d) {
-  const k = d.name.toLowerCase(), old = map.get(k);
+  const k = nameKey(d.name), old = map.get(k);
   if (!old || usTime(d.revDate) >= usTime(old.revDate)) map.set(k, d);
 }
 // Fill a student's blanks from an earlier WSLP. Never replaces a start date or anything already typed.
@@ -872,17 +885,17 @@ export function applyPrevious(st, d, semester = 1) {
     st.sem1 = src.map(c => ({ course: c.course, code: c.code || "", credit: String(c.credit ?? ""), teacher: c.teacher || "", hours: Number(c.hours) || 0,
       standards: c.standards !== false, gradReq: c.gradReq !== false, grade: c.grade || "" }));
   }
-  const byName = new Map((d.courses || []).map(c => [c.course.toLowerCase(), c]));
-  const dropped = new Set((d.removed || []).map(c => c.toLowerCase()));
-  for (const r of st.courses) if (dropped.has(r.course.toLowerCase()) && !r.edited && !byName.has(r.course.toLowerCase())) { r.keep = false; r.droppedBefore = true; }
+  const byName = new Map((d.courses || []).map(c => [courseKey(c.course), c]));
+  const dropped = new Set((d.removed || []).map(courseKey));
+  for (const r of st.courses) if (dropped.has(courseKey(r.course)) && !r.edited && !byName.has(courseKey(r.course))) { r.keep = false; r.droppedBefore = true; }
   for (const r of st.courses) {
-    const c = byName.get(r.course.toLowerCase()); if (!c) continue;
+    const c = byName.get(courseKey(r.course)); if (!c) continue;
     if (!r.code && c.code) r.code = c.code;
     if (!r.edited) {
       if (c.credit) r.credit = c.credit;
       if (c.teacher) { r.teacher = c.teacher; r.teacherEdited = true; }
       if (c.hours) r.hours = c.hours;
-      r.standards = c.standards; r.gradReq = c.gradReq;
+      r.standards = c.standards !== false; r.gradReq = c.gradReq !== false;
     }
     if (!r.effective && c.effective) r.effective = c.effective;
   }
@@ -1197,4 +1210,169 @@ export async function buildWslpIpSummary(PDFLib, students, flags, opt) {
   if (!notes.length) k.write("Nothing else to check.");
   for (const n of notes) k.write("- " + n, k.R, 9.5);
   return k.doc.save();
+}
+
+
+// ======================================================================================
+// Hand-made WSLPs (this school year): Google Docs downloaded as PDF, Word .docx, or text.
+// Reads the header (Student, Grade, Start Date) and each LIST OF COURSES table.
+// ======================================================================================
+const DATE_DUE = /^\s*\d{1,2}\/\d{1,2}\/\d{2,4}\s*$/;
+const HEADER_WORDS = /^(course title|&|course code|\(cedars\)|course code \(cedars\)|credit|date due|date|due|certificated teacher|certificated|teacher|required course description\/syllabus|required course|description\/syllabus|text used for course|text used|for course|1st|2nd|semester|grade|estimated|weekly|instructional hours|instructional|hours|estimated weekly instructional hours)$/i;
+const NUM = /^\s*\d*\.?\d+\s*$/;
+
+function headerFields(text) {
+  const grab = re => { const m = re.exec(text); return m ? m[1].trim() : ""; };
+  let name = grab(/Student(?: Name)?\s*:\s*([^\n:]*?)(?=\s+Grade\s*:|\n|$)/i);
+  const grade = grab(/\bGrade\s*:\s*([0-9K]{1,2})\b/i);
+  const start = grab(/Start Date\s*:\s*(\d{1,2}\/\d{1,2}\/\d{2,4})/i);
+  if (/^(grade|certificated)/i.test(name)) name = "";
+  return { name, grade, startDate: start };
+}
+const fullYear = d => { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/.exec((d || "").trim()); if (!m) return d || ""; const y = m[3].length === 2 ? "20" + m[3] : m[3]; return `${m[1].padStart(2, "0")}/${m[2].padStart(2, "0")}/${y}`; };
+function nameFromFile(fn) {
+  return String(fn || "").split("/").pop().replace(/\.[a-z]+$/i, "").replace(/\b(copy of|updated|wslp|wlsp|written student learning plan|and intervention plan \d|intervention plan|\d{4}-\d{2,4}|\d{4}|january|february|march|april|may|june|july|august|september|october|november|december)\b/gi, " ")
+    .replace(/[_\-]+/g, " ").replace(/\s+/g, " ").trim();
+}
+function splitTitle(t) {
+  const m = /\b(?:WA)?(\d{5})\b/.exec(t || "");
+  return { course: (t || "").replace(/\b(?:WA)?\d{5}\b/, "").replace(/[\s,;\-–]+$/, "").replace(/^[\s,;\-–]+/, "").trim(), code: m ? m[1] : "" };
+}
+
+// Sequence parser for .docx / text: tokens are the cell texts in reading order (empty cells dropped).
+export function parseManualTokens(lines, fileName) {
+  const text = lines.join("\n"), hf = headerFields(text);
+  const sections = [];
+  let cur = null;
+  const toks = lines.map(l => l.replace(/ /g, " ").trim());
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    const sm = /LIST OF COURSES\s*-\s*SEMESTER\s*(\d)/i.exec(t);
+    if (sm) { cur = { sem: +sm[1], tokens: [] }; sections.push(cur); continue; }
+    if (!cur) continue;
+    if (/^Total Estimated hours/i.test(t)) { cur.tokens.push("__END__"); cur = null; continue; }
+    if (t) cur.tokens.push(t);
+  }
+  const out = { 1: [], 2: [] };
+  for (const sec of sections) {
+    const hEnd = sec.tokens.findIndex(t => /instructional hours$/i.test(t));   // the header row ends with "...Instructional Hours"
+    const T = sec.tokens.slice(hEnd + 1).filter(t => !HEADER_WORDS.test(t));
+    const dates = T.map((t, i) => DATE_DUE.test(t) ? i : -1).filter(i => i >= 0);
+    let prevEnd = 0;
+    dates.forEach((di, n) => {
+      // tokens between the previous row's text/grade and this date: [prev hours?] [title?] [credit?]
+      const pre = T.slice(prevEnd, di);
+      const row = { date: T[di].trim(), title: "", credit: "", teacher: "", grade: "", hours: "" };
+      const nums = pre.filter(t => NUM.test(t)), words = pre.filter(t => !NUM.test(t) && t !== "__END__");
+      if (nums.length >= 2) { row.credit = nums[nums.length - 1]; if (n) sec.rows[n - 1].hours = nums[0]; }
+      else if (nums.length === 1) { if (parseFloat(nums[0]) <= 1.5 && NUM.test(pre[pre.length - 1] || "")) row.credit = nums[0]; else if (n) sec.rows[n - 1].hours = nums[0]; }
+      row.title = words.join(" ");
+      // after the date: teacher, "See Program of Studies", text used, grade
+      let j = di + 1;
+      const after = [];
+      while (j < T.length && after.length < 4 && !DATE_DUE.test(T[j]) && T[j] !== "__END__") {
+        if (NUM.test(T[j]) && after.length >= 2) break;
+        after.push(T[j]); j++;
+      }
+      const isProg = t => /program of studies/i.test(t), isText = t => /edgenuity|online|textbook/i.test(t);
+      row.teacher = after.find(t => !isProg(t) && !isText(t) && after.indexOf(t) === 0) || "";
+      const gi = after.findIndex(isText);
+      row.grade = gi >= 0 && after[gi + 1] ? after[gi + 1] : "";
+      prevEnd = j;
+      (sec.rows = sec.rows || []).push(row);
+      if (n === dates.length - 1) { const tail = T.slice(j, T.indexOf("__END__", j) < 0 ? T.length : T.indexOf("__END__", j)); const h = tail.find(t => NUM.test(t)); if (h) row.hours = h; }
+    });
+    for (const r of sec.rows || []) {
+      if (!r.title.trim()) continue;
+      const { course, code } = splitTitle(r.title);
+      out[sec.sem === 2 ? 2 : 1].push({ course, code, credit: r.credit.replace(/^\./, "0."), teacher: r.teacher, hours: parseFloat(r.hours) || 0,
+        grade: /skyward/i.test(r.grade) ? "" : r.grade, standards: true, gradReq: true });
+    }
+  }
+  const name = hf.name || nameFromFile(fileName);
+  if (!name) return null;
+  const sem = out[2].length ? 2 : 1;
+  return { v: "manual", name, grade: hf.grade, startDate: fullYear(hf.startDate), revDate: "", month: "", semester: sem,
+    courses: sem === 2 ? out[2] : out[1], sem1: out[1], removed: [], source: "hand-made WSLP", nameFromFile: !hf.name };
+}
+
+// Column parser for PDFs (Google Docs export): finds each table's columns from its header words.
+async function parseManualPdf(pdfjsLib, bytes, fileName) {
+  const pdf = await pdfjsLib.getDocument({ data: bytes.slice(0), verbosity: 0, isEvalSupported: false }).promise;
+  const pages = [];
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const tc = await (await pdf.getPage(p)).getTextContent();
+    pages.push(tc.items.filter(it => it.str && it.str.trim()).map(it => ({ str: it.str.replace(/ /g, " ").trim(), x: it.transform[4], y: it.transform[5], w: it.width })));
+  }
+  const allText = pages.map(items => groupLines(items, 2).map(l => l.items.map(i => i.str).join(" ")).join("\n")).join("\n");
+  if (!/LIST OF COURSES/i.test(allText)) return null;
+  const hf = headerFields(allText);
+  const out = { 1: [], 2: [] };
+  for (const items of pages) {
+    const heads = items.filter(i => /LIST OF COURSES\s*-\s*SEMESTER\s*\d/i.test(i.str)).sort((a, b) => b.y - a.y);
+    heads.forEach((h, hi) => {
+      const sem = +/SEMESTER\s*(\d)/i.exec(h.str)[1];
+      const lowest = hi + 1 < heads.length ? heads[hi + 1].y : -1;
+      const totals = items.filter(i => /^Total/i.test(i.str) && i.y < h.y && i.y > lowest).sort((a, b) => b.y - a.y);
+      const bottom = totals.length ? totals[0].y - 2 : lowest;
+      const inT = items.filter(i => i.y < h.y && i.y > bottom);
+      const firstDate = inT.filter(i => DATE_DUE.test(i.str)).sort((a, b) => b.y - a.y)[0];
+      if (!firstDate) return;
+      const band = inT.filter(i => i.y > firstDate.y + 4);   // the header row
+      // Any word of each column heading (headings wrap differently in different exports)
+      const groups = [/^(credit)$/i, /^(date|due|date due)$/i, /^(certifi|teacher)/i, /^(required|description|syllabus|course description)/i, /^(text|used|text used)/i, /^(1st|2nd|semester|grade)/i, /^(estimated|weekly|instructional|hours)/i];
+      const xs = groups.map(re => { const f = band.filter(i => re.test(i.str)); return f.length ? Math.min(...f.map(i => i.x)) : null; });
+      if (xs[1] == null) xs[1] = firstDate.x;
+      for (let k = 0; k < xs.length; k++) if (xs[k] == null) {   // fill a missing column from its neighbours
+        const a = xs.slice(0, k).reverse().findIndex(v => v != null), lo = a < 0 ? null : k - 1 - a;
+        const b2 = xs.slice(k + 1).findIndex(v => v != null), hi = b2 < 0 ? null : k + 1 + b2;
+        xs[k] = lo != null && hi != null ? xs[lo] + (xs[hi] - xs[lo]) * (k - lo) / (hi - lo) : lo != null ? xs[lo] + 55 * (k - lo) : xs[hi] - 55 * (hi - k);
+      }
+      if (xs[0] == null || xs.some(v => v == null || isNaN(v))) return;
+      const edges = xs.map(v => v - 4);
+      const colOf = i => { const c = i.x + Math.min(i.w, 30) / 2; let k = 0; while (k < edges.length && c >= edges[k]) k++; return k; };   // 0 title,1 credit,2 date,3 teacher,4 req,5 text,6 grade,7 hours
+      const dates = inT.filter(i => colOf(i) === 2 && DATE_DUE.test(i.str)).sort((a, b) => b.y - a.y);
+      dates.forEach((d, n) => {
+        const topY = d.y + 6, botY = n + 1 < dates.length ? dates[n + 1].y + 6 : bottom;
+        const cell = k => inT.filter(i => colOf(i) === k && i.y <= topY && i.y > botY).sort((a, b) => b.y - a.y || a.x - b.x).map(i => i.str).join(" ").trim();
+        const title = cell(0);
+        if (!title) return;
+        const { course, code } = splitTitle(title);
+        const g = cell(6);
+        out[sem === 2 ? 2 : 1].push({ course, code, credit: cell(1).replace(/^\./, "0."), teacher: cell(3), hours: parseFloat(cell(7)) || 0, grade: /skyward/i.test(g) ? "" : g, standards: true, gradReq: true });
+      });
+    });
+  }
+  const name = hf.name || nameFromFile(fileName);
+  if (!name) return null;
+  const sem = out[2].length ? 2 : 1;
+  return { v: "manual", name, grade: hf.grade, startDate: fullYear(hf.startDate), revDate: "", month: "", semester: sem,
+    courses: sem === 2 ? out[2] : out[1], sem1: out[1], removed: [], source: "hand-made WSLP", nameFromFile: !hf.name };
+}
+
+async function docxLines(JSZip, bytes) {
+  const z = await JSZip.loadAsync(bytes);
+  const parts = Object.keys(z.files).filter(n => /^word\/(header\d*|document)\.xml$/.test(n)).sort((a, b) => (a.includes("header") ? 0 : 1) - (b.includes("header") ? 0 : 1));
+  const lines = [];
+  for (const p of parts) {
+    const xml = await z.file(p).async("string");
+    for (const para of xml.split(/<\/w:p>/)) {
+      const t = [...para.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:tab\/>|<w:br\/>/g)].map(m => m[1] !== undefined ? m[1] : m[0] === "<w:br/>" ? "\n" : " ").join("");
+      for (const piece of t.split("\n")) lines.push(piece.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'"));
+    }
+  }
+  return lines;
+}
+
+// One earlier WSLP of any kind. Generated ones carry their own data; hand-made ones are read from the page.
+export async function readAnyWslp(pdfjsLib, JSZip, fileName, bytes) {
+  if (/\.pdf$/i.test(fileName)) {
+    const d = await readPreviousWslp(pdfjsLib, bytes.slice(0)).catch(() => null);
+    if (d && d.v !== 0) return d;
+    const m = await parseManualPdf(pdfjsLib, bytes, fileName).catch(() => null);
+    return m || d;
+  }
+  if (/\.docx$/i.test(fileName)) return parseManualTokens(await docxLines(JSZip, bytes), fileName);
+  if (/\.txt$/i.test(fileName)) return parseManualTokens(new TextDecoder().decode(bytes).split(/\r?\n/), fileName);
+  return null;
 }

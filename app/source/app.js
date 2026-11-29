@@ -48,7 +48,7 @@ function semNow() { return Number($("semester").value) || 1; }
 // Switching to Semester 2 brings forward each student's Semester 1 courses from the imported WSLPs.
 function semesterChanged() {
   if (!state.students.length) return;
-  for (const st of state.students) { st.semNow = semNow(); core.applyPrevious(st, state.previous.get(st.name.toLowerCase()), semNow()); }
+  for (const st of state.students) { st.semNow = semNow(); core.applyPrevious(st, state.previous.get(core.nameKey(st.name)), semNow()); }
   renderReview();
 }
 function monthName() { return $("month").value.split(" ")[0]; }
@@ -75,16 +75,17 @@ function wireMany(dropId, pickId, fileId, handler) {
   drop.addEventListener("dragleave", () => drop.classList.remove("over"));
   drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); handler([...e.dataTransfer.files]); });
 }
-// Every PDF inside the chosen files (a .zip folder is opened).
-async function eachPdf(files, fn) {
+// Every file of the given kinds inside the chosen files (a .zip folder is opened).
+async function eachFile(files, fn, exts = /\.pdf$/i) {
   for (const f of files) {
     const bytes = new Uint8Array(await f.arrayBuffer());
     if (/\.zip$/i.test(f.name)) {
       const z = await JSZip.loadAsync(bytes);
-      for (const e of Object.values(z.files)) if (!e.dir && /\.pdf$/i.test(e.name) && !/(^|\/)(__MACOSX|\._)/.test(e.name)) await fn(e.name, await e.async("uint8array"));
-    } else if (/\.pdf$/i.test(f.name) || f.type === "application/pdf") await fn(f.name, bytes);
+      for (const e of Object.values(z.files)) if (!e.dir && exts.test(e.name) && !/(^|\/)(__MACOSX|\._)/.test(e.name)) await fn(e.name, await e.async("uint8array"));
+    } else if (exts.test(f.name) || (f.type === "application/pdf" && exts.test(".pdf"))) await fn(f.name, bytes);
   }
 }
+const eachPdf = (files, fn) => eachFile(files, fn);
 
 // Step 2: the month's MPRs
 wireMany("dropMpr", "pickMpr", "fileMpr", async files => {
@@ -118,10 +119,18 @@ wireMany("dropSky", "pickSky", "fileSky", async files => {
 // Step 1: last month's WSLPs (optional)
 wireMany("dropPrev", "pickPrev", "filePrev", async files => {
   status("statPrev", "Reading…");
-  let read = 0;
-  await eachPdf(files, async (name, bytes) => { try { const d = await core.readPreviousWslp(pdfjsLib, bytes); if (d) { core.mergePrevious(state.previous, d); read++; } } catch (e) {} });
+  let read = 0, manual = 0, fromFile = [], skipped = [];
+  await eachFile(files, async (name, bytes) => {
+    try {
+      const d = await core.readAnyWslp(pdfjsLib, JSZip, name, bytes);
+      if (d) { core.mergePrevious(state.previous, d); read++; if (d.v === "manual") manual++; if (d.nameFromFile) fromFile.push(d.name); }
+      else skipped.push(name.split("/").pop());
+    } catch (e) { skipped.push(name.split("/").pop()); }
+  }, /\.(pdf|docx|txt)$/i);
   const withDates = [...state.previous.values()].filter(d => d.startDate).length;
-  status("statPrev", `Read ${read} earlier WSLP(s) for ${state.previous.size} student(s); ${withDates} have start dates.` + (state.students.length ? "" : " They are applied when you add the MPRs."), read ? "ok" : "bad");
+  status("statPrev", `Read ${read} earlier WSLP(s) for ${state.previous.size} student(s)` + (manual ? ` (${manual} hand-made)` : "") + `; ${withDates} have start dates.` +
+    (fromFile.length ? ` No student name inside ${fromFile.length} file(s), so the file name was used: ${fromFile.join(", ")}.` : "") +
+    (skipped.length ? ` Not read: ${skipped.join(", ")}.` : "") + (state.students.length ? "" : " They are applied when you add the MPRs."), read ? "ok" : "bad");
   if (state.students.length) combine();
 });
 
@@ -131,7 +140,7 @@ function combine() {
   const month = $("month").value, prevSt = new Map(state.students.map(s => [s.key, s]));
   const students = [];
   for (const rec of state.mprs.values()) {
-    const prev = state.previous.get(rec.name.toLowerCase());
+    const prev = state.previous.get(core.nameKey(rec.name));
     const s = core.studentFromMpr(rec, prev, state.sky, month);
     const old = prevSt.get(s.key);
     if (old) {   // re-uploading keeps everything typed so far
@@ -143,6 +152,8 @@ function combine() {
     if (!old) s.include = false;
     s.semNow = semNow();
     core.applyPrevious(s, prev, semNow());
+    if (prev && prev.v === "manual") s.imported = "hand-made WSLP";
+    if (prev && prev.v === "manual" && !s.grade && prev.grade) s.grade = prev.grade;
     if (!prev) s.flags.push("No earlier WSLP imported for this student: type the start date and check the CEDARS codes.");
     core.preparePlan(s);
     if (!s.satisfactory && !s.plan.text.trim() && $("autoCom").checked) { s.plan.text = core.draftPlan(s, nextMonthText()); s.plan.source = "quick draft"; }
@@ -151,6 +162,9 @@ function combine() {
   }
   students.sort((a, b) => a.last.localeCompare(b.last) || a.first.localeCompare(b.first));
   state.flags = state.sky ? [] : ["No Skyward report added: absences this month are not counted toward the limit of 3."];
+  const have = new Set(students.map(s => core.nameKey(s.name)));
+  const orphans = [...state.previous.values()].filter(d => !have.has(core.nameKey(d.name))).map(d => d.name);
+  if (orphans.length) state.flags.push(`Earlier WSLP(s) with no MPR this month (check the name matches the MPR): ${orphans.join(", ")}.`);
   dirty = true; state.students = students; state.built = null; $("result").hidden = true;
   enable("s4", true); enable("s5", true); renderReview(); mark(4, true); refreshBuild();
 }
@@ -200,8 +214,9 @@ function card(st) {
           if (!st.noticeEdited) st.notice = core.defaultNotice(st); build(); refreshChips(); } }), el("span", { text: t }))),
         el("p", { class: "mini", text: prevTxt + " A satisfactory month starts the intervention count over." })),
       el("div", {}, el("label", { class: "f", text: "Seaview absences this school year (limit 3)" }),
-        el("p", { text: (st.absences || []).length ? st.absences.join(", ") : "None recorded." }),
-        el("p", { class: "mini", text: state.sky ? "Earlier months come from last month's WSLP; this month's dates come from the Skyward report." : "Add the Skyward report in step 3 to count this month's absences." }))));
+        el("input", { type: "text", class: "absin", value: (st.absences || []).join(", "), placeholder: "e.g. 10/02/2026, 11/16/2026", "aria-label": "Seaview absence dates this school year",
+          onchange: e => { st.absences = [...new Set(e.target.value.split(/[,;\s]+/).map(x => x.trim()).filter(Boolean))]; if (!st.noticeEdited) st.notice = core.defaultNotice(st); build(); refreshChips(); } }),
+        el("p", { class: "mini", text: (state.sky ? "Earlier months come from last month's WSLP; this month's dates come from the Skyward report." : "Add the Skyward report in step 3 to count this month's absences.") + " Type any earlier absence dates here (hand-made WSLPs don't record them), separated by commas." }))));
 
     // ===== Notice (limit reached) =====
     if (lim.length) {

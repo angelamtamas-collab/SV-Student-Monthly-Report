@@ -71,7 +71,7 @@ table.courses td:nth-child(2){min-width:9em}
 .codein{width:6em;padding:6px 8px}.creditin{width:4.5em;padding:6px 8px}.teacherin{width:10em;padding:6px 8px}
 textarea.short{min-height:64px}.hoursin{width:4.5em;padding:6px 8px}.datein{width:10em;padding:6px 8px}
 .card.skip>summary .nm{color:var(--muted)}label.inc{display:flex;gap:10px;align-items:center;flex:1 1 200px}label.inc input{width:20px;height:20px}
-h3.sechead{margin:22px 0 6px;font-size:19px;color:var(--ink);border-top:2px solid var(--line);padding-top:12px}.flags.limit li{background:var(--stamp);color:#fff;font-weight:600}.chip.strong{background:var(--stamp);color:#fff;font-weight:700}.plan h3.sechead{border:0;padding-top:0;margin-top:4px}h4.semhead{margin:14px 0 4px;font-size:16px;color:var(--teal)}h3.semhead{margin:16px 0 4px;font-size:16px;color:var(--teal)}.coursein{width:14em;padding:6px 8px}button.small{min-height:32px;padding:4px 10px;font-size:14px}
+h3.sechead{margin:22px 0 6px;font-size:19px;color:var(--ink);border-top:2px solid var(--line);padding-top:12px}.flags.limit li{background:var(--stamp);color:#fff;font-weight:600}.chip.strong{background:var(--stamp);color:#fff;font-weight:700}.plan h3.sechead{border:0;padding-top:0;margin-top:4px}input.absin{width:100%}h4.semhead{margin:14px 0 4px;font-size:16px;color:var(--teal)}h3.semhead{margin:16px 0 4px;font-size:16px;color:var(--teal)}.coursein{width:14em;padding:6px 8px}button.small{min-height:32px;padding:4px 10px;font-size:14px}
 tr.removed td:nth-child(2){text-decoration:line-through;color:var(--muted)}
 .recips label,.checks label{display:flex;gap:8px;align-items:flex-start;margin:4px 0;font-size:15px}
 .recips input,.checks input{width:18px;height:18px;margin-top:3px;flex:none}
@@ -129,8 +129,8 @@ html.locked header.top,html.locked main,html.locked dialog{display:none}
     </div>
     <p class="mini" id="folderPreview"></p>
     <label class="f">Last month's updated WSLPs</label>
-    <p class="mini">Add last month's updated WSLP PDFs or the downloaded .zip. They bring forward each student's start date, CEDARS codes, credits, teachers, weekly hours, Semester 1 courses, the Intervention Plan count and absences. Anything you have already typed is never replaced.</p>
-    <div class="drop" id="dropPrev"><strong>Drop earlier WSLP PDFs or the .zip here</strong><span class="mini">or</span><br><button type="button" class="ghost" id="pickPrev">Choose files</button><input type="file" id="filePrev" multiple accept="application/pdf,.pdf,.zip,application/zip"></div>
+    <p class="mini">Add last month's updated WSLPs: the ones this app made, or your own hand-filled WSLPs (PDF downloaded from Google Docs, Word .docx, or a .zip of them). Name each hand-made file with the student's name (e.g. "Jane Doe WSLP.pdf") in case the name isn't inside the file. They bring forward each student's start date, CEDARS codes, credits, teachers, weekly hours, Semester 1 courses, the Intervention Plan count and absences. Anything you have already typed is never replaced.</p>
+    <div class="drop" id="dropPrev"><strong>Drop earlier WSLPs here (PDF, Word or .zip)</strong><span class="mini">or</span><br><button type="button" class="ghost" id="pickPrev">Choose files</button><input type="file" id="filePrev" multiple accept="application/pdf,.pdf,.zip,application/zip,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.txt"></div>
     <div class="status" id="statPrev" role="status"></div>
   </section>
 

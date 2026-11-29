@@ -79,3 +79,10 @@ The WSLP is a plan for the whole school year. It is revised only when a student'
 | Course of Study | Filled from the courses on the MPR (grade, percent complete, goal); editable |
 | Goal(s) for the Month | Draft goals to the 27th of next month from failing, behind and not-started courses; editable |
 | Signatures | Certificated Teacher; Student (as available) |
+
+## Hand-filled WSLPs (2026-27)
+| Field | How it is read |
+| --- | --- |
+| Student, Grade, Start Date | From the "Student:", "Grade:" and "Start Date:" boxes at the top of the form; if the name isn't there, from the file name |
+| Courses | Each row of LIST OF COURSES - SEMESTER 1 / 2 that has a course title. "Course Title & Course Code" can hold both (a 5-digit code is split off). Empty rows are skipped. "See Skyward Transcript" in the grade column is left blank. |
+| Matching | Student names match regardless of order or middle names ("Doe, Jane" = "Jane M. Doe"). Course names match loosely ("ELA 12A" = "English 12A", "PE" = "Physical Education"). |
