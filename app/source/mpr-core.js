@@ -871,6 +871,31 @@ export function courseKey(c) {
     .replace(/\benglish( language arts)?\b|\blanguage arts\b/g, "ela").replace(/\bphysical education\b/g, "pe").replace(/\bmathematics\b/g, "math")
     .replace(/[^a-z0-9]/g, "");
 }
+// Find a student's record even when the first name is spelled differently ("Madi"/"Madilyn", "Eleanor"/"Eleanore"):
+// exact first + last name, else the only record with the same last name and the same first three letters.
+export function findByName(map, name) {
+  const k = nameKey(name), hit = map.get(k);
+  if (hit) return hit;
+  const [f, ...rest] = k.split(" "), l = rest[rest.length - 1];
+  if (!l) return undefined;
+  const c = [...map.entries()].filter(([key]) => { const p = key.split(" "); return p[p.length - 1] === l && p[0].slice(0, 3) === f.slice(0, 3); });
+  return c.length === 1 ? c[0][1] : undefined;
+}
+// Course match: same key, or one name's words all appear in the other ("Helwick Physical Contract" / "Helwick Physical Education Contract").
+function courseWords(c) { return String(c || "").toLowerCase().replace(/\(lincoln\)/g, "").replace(/\b(wa)?\d{4,5}\b/g, "").replace(/\benglish\b|\blanguage arts\b/g, "ela").split(/[^a-z0-9]+/).filter(w => w && !["and", "the", "of", "to", "a", "contract"].includes(w)); }
+export function findCourse(list, name) {
+  const k = courseKey(name), exact = list.find(c => courseKey(c.course) === k);
+  if (exact) return exact;
+  const w = courseWords(name);
+  const level = s => (/\b(\d*[AB]|I+[AB]?)\s*$/i.exec(String(s).replace(/\(lincoln\)/i, "").trim()) || [])[1] || "";
+  const cands = list.filter(c => {
+    const v = courseWords(c.course); if (!v.length || !w.length) return false;
+    if (level(c.course).toLowerCase() !== level(name).toLowerCase()) return false;   // A and B semesters are different courses
+    const small = v.length <= w.length ? v : w, big = v.length <= w.length ? w : v;
+    return small.every(x => big.includes(x));
+  });
+  return cands.length === 1 ? cands[0] : undefined;
+}
 export function mergePrevious(map, d) {
   const k = nameKey(d.name), old = map.get(k);
   if (!old || usTime(d.revDate) >= usTime(old.revDate)) map.set(k, d);
@@ -885,11 +910,11 @@ export function applyPrevious(st, d, semester = 1) {
     st.sem1 = src.map(c => ({ course: c.course, code: c.code || "", credit: String(c.credit ?? ""), teacher: c.teacher || "", hours: Number(c.hours) || 0,
       standards: c.standards !== false, gradReq: c.gradReq !== false, grade: c.grade || "" }));
   }
-  const byName = new Map((d.courses || []).map(c => [courseKey(c.course), c]));
+  const known = [...(d.courses || []), ...(d.sem1 || []).filter(c => !(d.courses || []).some(x => courseKey(x.course) === courseKey(c.course)))];
   const dropped = new Set((d.removed || []).map(courseKey));
-  for (const r of st.courses) if (dropped.has(courseKey(r.course)) && !r.edited && !byName.has(courseKey(r.course))) { r.keep = false; r.droppedBefore = true; }
+  for (const r of st.courses) if (dropped.has(courseKey(r.course)) && !r.edited && !findCourse(known, r.course)) { r.keep = false; r.droppedBefore = true; }
   for (const r of st.courses) {
-    const c = byName.get(courseKey(r.course)); if (!c) continue;
+    const c = findCourse(known, r.course); if (!c) continue;
     if (!r.code && c.code) r.code = c.code;
     if (!r.edited) {
       if (c.credit) r.credit = c.credit;
@@ -1138,9 +1163,10 @@ export function studentFromMpr(rec, prev, sky, month) {
     if (s.restriction) st.flags.push(s.restriction);
   }
   // Earlier months: use the record from before this month (re-running a month doesn't count twice).
-  const ref = prev ? (prev.month === month ? prev.before : prev) : null;
-  st.before = ref ? { month: ref.month, satisfactory: ref.satisfactory !== false, ipCount: ref.ipCount || 0, absences: ref.absences || [] } : null;
-  st.ipCount = st.satisfactory ? 0 : (ref && ref.satisfactory === false ? (ref.ipCount || 1) + 1 : 1);
+  let ref = prev ? (prev.month === month ? prev.before : prev) : null;
+  if (ref && ref.satisfactory === undefined) ref = { ...ref, unknown: true };
+  st.before = ref && !ref.unknown ? { month: ref.month, satisfactory: ref.satisfactory !== false, ipCount: ref.ipCount || 0, absences: ref.absences || [] } : null;
+  st.ipCount = st.satisfactory ? 0 : (ref && !ref.unknown && ref.satisfactory === false ? (ref.ipCount || 1) + 1 : 1);
   const toUs = d => { const m2 = /^(\d\d)\/(\d\d)\/(\d\d)$/.exec(d); return m2 ? `${m2[1]}/${m2[2]}/20${m2[3]}` : d; };
   st.absences = [...new Set([...((ref && ref.absences) || []), ...st.absenceDates.map(toUs)])];
   return st;
@@ -1234,14 +1260,26 @@ function nameFromFile(fn) {
   return String(fn || "").split("/").pop().replace(/\.[a-z]+$/i, "").replace(/\b(copy of|updated|wslp|wlsp|written student learning plan|and intervention plan \d|intervention plan|\d{4}-\d{2,4}|\d{4}|january|february|march|april|may|june|july|august|september|october|november|december)\b/gi, " ")
     .replace(/[_\-]+/g, " ").replace(/\s+/g, " ").trim();
 }
+// "SV 26 Civics 04161" -> Civics / 04161; "SV HS 2026 Helwick Physical Contract: 1st Semester 8001" -> Helwick Physical Contract / 08001
 function splitTitle(t) {
-  const m = /\b(?:WA)?(\d{5})\b/.exec(t || "");
-  return { course: (t || "").replace(/\b(?:WA)?\d{5}\b/, "").replace(/[\s,;\-–]+$/, "").replace(/^[\s,;\-–]+/, "").trim(), code: m ? m[1] : "" };
+  t = String(t || "").trim();
+  const m = /(?:^|[\s\-–])(?:WA)?(\d{4,5})\s*$/.exec(t) || /\b(?:WA)?(\d{5})\b/.exec(t);
+  const code = m ? m[1].padStart(5, "0") : "";
+  const course = cleanCourse(t.replace(/\b(?:WA)?\d{5}\b(?!\s*$)/, "")).replace(/[\s,;\-–]+$/, "").replace(/^[\s,;\-–]+/, "").trim();
+  return { course, code };
+}
+// A student's name from a "Last, First" folder (as in a Google Drive download), otherwise from the file name.
+function nameFromPath(path) {
+  const parts = String(path || "").split("/").filter(Boolean);
+  for (let i = parts.length - 2; i >= 0; i--) if (/^[A-Za-z' \-]+,\s*[A-Za-z' \-]+$/.test(parts[i].trim())) return parts[i].trim();
+  const n = nameFromFile(path);
+  return /\d/.test(n) || n.split(" ").length < 2 ? "" : n;
 }
 
 // Sequence parser for .docx / text: tokens are the cell texts in reading order (empty cells dropped).
 export function parseManualTokens(lines, fileName) {
   const text = lines.join("\n"), hf = headerFields(text);
+  if (!/LIST OF COURSES/i.test(text)) return null;   // not a WSLP (e.g. an MPR or a letter)
   const sections = [];
   let cur = null;
   const toks = lines.map(l => l.replace(/ /g, " ").trim());
@@ -1289,8 +1327,8 @@ export function parseManualTokens(lines, fileName) {
         grade: /skyward/i.test(r.grade) ? "" : r.grade, standards: true, gradReq: true });
     }
   }
-  const name = hf.name || nameFromFile(fileName);
-  if (!name) return null;
+  const name = hf.name || nameFromPath(fileName);
+  if (!name || (!out[1].length && !out[2].length)) return null;   // a blank template
   const sem = out[2].length ? 2 : 1;
   return { v: "manual", name, grade: hf.grade, startDate: fullYear(hf.startDate), revDate: "", month: "", semester: sem,
     courses: sem === 2 ? out[2] : out[1], sem1: out[1], removed: [], source: "hand-made WSLP", nameFromFile: !hf.name };
@@ -1343,8 +1381,8 @@ async function parseManualPdf(pdfjsLib, bytes, fileName) {
       });
     });
   }
-  const name = hf.name || nameFromFile(fileName);
-  if (!name) return null;
+  const name = hf.name || nameFromPath(fileName);
+  if (!name || (!out[1].length && !out[2].length)) return null;   // a blank template
   const sem = out[2].length ? 2 : 1;
   return { v: "manual", name, grade: hf.grade, startDate: fullYear(hf.startDate), revDate: "", month: "", semester: sem,
     courses: sem === 2 ? out[2] : out[1], sem1: out[1], removed: [], source: "hand-made WSLP", nameFromFile: !hf.name };
@@ -1366,6 +1404,7 @@ async function docxLines(JSZip, bytes) {
 
 // One earlier WSLP of any kind. Generated ones carry their own data; hand-made ones are read from the page.
 export async function readAnyWslp(pdfjsLib, JSZip, fileName, bytes) {
+  if (/(^|\/)unenrolled\//i.test(fileName)) return null;
   if (/\.pdf$/i.test(fileName)) {
     const d = await readPreviousWslp(pdfjsLib, bytes.slice(0)).catch(() => null);
     if (d && d.v !== 0) return d;
@@ -1375,4 +1414,53 @@ export async function readAnyWslp(pdfjsLib, JSZip, fileName, bytes) {
   if (/\.docx$/i.test(fileName)) return parseManualTokens(await docxLines(JSZip, bytes), fileName);
   if (/\.txt$/i.test(fileName)) return parseManualTokens(new TextDecoder().decode(bytes).split(/\r?\n/), fileName);
   return null;
+}
+
+
+// ======================================================================================
+// The teacher's tracking spreadsheet (.xlsx): "<Month> MPR sent" followed by a
+// "Satisfactory/Unsatisfactory" column for each month. Gives each student's last
+// recorded month and how many unsatisfactory months in a row led up to it.
+// ======================================================================================
+export async function readTrackingXlsx(JSZip, bytes, beforeMonth) {
+  const z = await JSZip.loadAsync(bytes);
+  const xml = async p => z.file(p) ? await z.file(p).async("string") : "";
+  const dec = t => t.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'");
+  const shared = [...(await xml("xl/sharedStrings.xml")).matchAll(/<si>([\s\S]*?)<\/si>/g)].map(m => dec([...m[1].matchAll(/<t[^>]*>([^<]*)<\/t>/g)].map(x => x[1]).join("")));
+  const sheetName = Object.keys(z.files).filter(n => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort()[0];
+  if (!sheetName) return null;
+  const rows = [];
+  for (const rm of (await xml(sheetName)).matchAll(/<row[^>]*>([\s\S]*?)<\/row>/g)) {
+    const row = [];
+    for (const cm of rm[1].matchAll(/<c r="([A-Z]+)\d+"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+      const col = [...cm[1]].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+      const v = /<v>([^<]*)<\/v>/.exec(cm[3] || ""), is = /<is>[\s\S]*?<t[^>]*>([^<]*)<\/t>/.exec(cm[3] || "");
+      row[col] = /t="s"/.test(cm[2]) && v ? shared[+v[1]] : is ? dec(is[1]) : v ? dec(v[1]) : "";
+    }
+    rows.push(row);
+  }
+  if (!rows.length) return null;
+  const head = rows[0].map(h => String(h || "").replace(/\s+/g, " ").trim());
+  const months = [];
+  head.forEach((h, i) => {
+    const m = /^(January|February|March|April|May|June|July|August|September|October|November|December)\b.*MPR/i.exec(h);
+    if (!m) return;
+    const sat = head.findIndex((x, j) => j > i && /satisfactory/i.test(x));
+    if (sat > i && sat - i <= 3) months.push({ month: m[1][0].toUpperCase() + m[1].slice(1).toLowerCase(), col: sat });
+  });
+  if (!months.length) return null;
+  const stop = beforeMonth ? months.findIndex(m => beforeMonth.startsWith(m.month)) : -1;
+  const usable = stop >= 0 ? months.slice(0, stop) : months;
+  const out = new Map();
+  for (const row of rows.slice(1)) {
+    const name = String(row[0] || "").trim();
+    if (!name) continue;
+    const vals = usable.map(m => ({ month: m.month, v: String(row[m.col] || "").trim().toLowerCase() })).filter(x => x.v);
+    if (!vals.length) continue;
+    const last = vals[vals.length - 1];
+    let streak = 0;
+    for (let i = vals.length - 1; i >= 0 && vals[i].v.startsWith("unsat"); i--) streak++;
+    out.set(nameKey(name), { name, month: last.month, satisfactory: !last.v.startsWith("unsat"), ipCount: streak, history: vals.map(x => `${x.month}: ${x.v.startsWith("unsat") ? "Unsatisfactory" : "Satisfactory"}`) });
+  }
+  return out;
 }

@@ -129,8 +129,8 @@ html.locked header.top,html.locked main,html.locked dialog{display:none}
     </div>
     <p class="mini" id="folderPreview"></p>
     <label class="f">Last month's updated WSLPs</label>
-    <p class="mini">Add last month's updated WSLPs: the ones this app made, or your own hand-filled WSLPs (PDF downloaded from Google Docs, Word .docx, or a .zip of them). Name each hand-made file with the student's name (e.g. "Jane Doe WSLP.pdf") in case the name isn't inside the file. They bring forward each student's start date, CEDARS codes, credits, teachers, weekly hours, Semester 1 courses, the Intervention Plan count and absences. Anything you have already typed is never replaced.</p>
-    <div class="drop" id="dropPrev"><strong>Drop earlier WSLPs here (PDF, Word or .zip)</strong><span class="mini">or</span><br><button type="button" class="ghost" id="pickPrev">Choose files</button><input type="file" id="filePrev" multiple accept="application/pdf,.pdf,.zip,application/zip,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.txt"></div>
+    <p class="mini">Add last month's updated WSLPs: the ones this app made, or your own hand-filled WSLPs (PDF downloaded from Google Docs, Word .docx, or a .zip of them). A whole Google Drive folder (.zip) works: each student's folder name is used when the name isn't inside the file, and the Unenrolled folder, blank templates and old MPRs are skipped. Add your tracking spreadsheet (.xlsx) too, so last month's Satisfactory/Unsatisfactory sets the Intervention Plan numbers. They bring forward each student's start date, CEDARS codes, credits, teachers, weekly hours, Semester 1 courses, the Intervention Plan count and absences. Anything you have already typed is never replaced.</p>
+    <div class="drop" id="dropPrev"><strong>Drop earlier WSLPs and your tracking sheet here (PDF, Word, .xlsx or .zip)</strong><span class="mini">or</span><br><button type="button" class="ghost" id="pickPrev">Choose files</button><input type="file" id="filePrev" multiple accept="application/pdf,.pdf,.zip,application/zip,.xlsx,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.txt"></div>
     <div class="status" id="statPrev" role="status"></div>
   </section>
 
@@ -172,7 +172,7 @@ html.locked header.top,html.locked main,html.locked dialog{display:none}
     <h2><span class="num">4</span>Review each student</h2>
     <p class="lead">Each card shows what the MPR says, the Intervention Plan (when progress is not satisfactory, numbered 1, 2, 3 for consecutive months) and the WSLP. Everything can be edited. A red LIMIT REACHED marks students with 3 absences or a third consecutive Intervention Plan.</p>
     <ul class="flags" id="globalFlags"></ul>
-    <label class="autobox" for="autoCom"><input type="checkbox" id="autoCom"><span><strong>Auto populate intervention goals</strong><br><span class="mini">Fills the goals for students not making satisfactory progress with drafts you can edit.</span></span></label>
+    <label class="autobox" for="autoCom"><input type="checkbox" id="autoCom" checked><span><strong>Auto populate intervention goals</strong><br><span class="mini">Fills the goals for students not making satisfactory progress with drafts you can edit.</span></span></label>
     <div id="cards"></div>
   </section>
 
@@ -1106,6 +1106,31 @@ function courseKey(c) {
     .replace(/\benglish( language arts)?\b|\blanguage arts\b/g, "ela").replace(/\bphysical education\b/g, "pe").replace(/\bmathematics\b/g, "math")
     .replace(/[^a-z0-9]/g, "");
 }
+// Find a student's record even when the first name is spelled differently ("Madi"/"Madilyn", "Eleanor"/"Eleanore"):
+// exact first + last name, else the only record with the same last name and the same first three letters.
+function findByName(map, name) {
+  const k = nameKey(name), hit = map.get(k);
+  if (hit) return hit;
+  const [f, ...rest] = k.split(" "), l = rest[rest.length - 1];
+  if (!l) return undefined;
+  const c = [...map.entries()].filter(([key]) => { const p = key.split(" "); return p[p.length - 1] === l && p[0].slice(0, 3) === f.slice(0, 3); });
+  return c.length === 1 ? c[0][1] : undefined;
+}
+// Course match: same key, or one name's words all appear in the other ("Helwick Physical Contract" / "Helwick Physical Education Contract").
+function courseWords(c) { return String(c || "").toLowerCase().replace(/\(lincoln\)/g, "").replace(/\b(wa)?\d{4,5}\b/g, "").replace(/\benglish\b|\blanguage arts\b/g, "ela").split(/[^a-z0-9]+/).filter(w => w && !["and", "the", "of", "to", "a", "contract"].includes(w)); }
+function findCourse(list, name) {
+  const k = courseKey(name), exact = list.find(c => courseKey(c.course) === k);
+  if (exact) return exact;
+  const w = courseWords(name);
+  const level = s => (/\b(\d*[AB]|I+[AB]?)\s*$/i.exec(String(s).replace(/\(lincoln\)/i, "").trim()) || [])[1] || "";
+  const cands = list.filter(c => {
+    const v = courseWords(c.course); if (!v.length || !w.length) return false;
+    if (level(c.course).toLowerCase() !== level(name).toLowerCase()) return false;   // A and B semesters are different courses
+    const small = v.length <= w.length ? v : w, big = v.length <= w.length ? w : v;
+    return small.every(x => big.includes(x));
+  });
+  return cands.length === 1 ? cands[0] : undefined;
+}
 function mergePrevious(map, d) {
   const k = nameKey(d.name), old = map.get(k);
   if (!old || usTime(d.revDate) >= usTime(old.revDate)) map.set(k, d);
@@ -1120,11 +1145,11 @@ function applyPrevious(st, d, semester = 1) {
     st.sem1 = src.map(c => ({ course: c.course, code: c.code || "", credit: String(c.credit ?? ""), teacher: c.teacher || "", hours: Number(c.hours) || 0,
       standards: c.standards !== false, gradReq: c.gradReq !== false, grade: c.grade || "" }));
   }
-  const byName = new Map((d.courses || []).map(c => [courseKey(c.course), c]));
+  const known = [...(d.courses || []), ...(d.sem1 || []).filter(c => !(d.courses || []).some(x => courseKey(x.course) === courseKey(c.course)))];
   const dropped = new Set((d.removed || []).map(courseKey));
-  for (const r of st.courses) if (dropped.has(courseKey(r.course)) && !r.edited && !byName.has(courseKey(r.course))) { r.keep = false; r.droppedBefore = true; }
+  for (const r of st.courses) if (dropped.has(courseKey(r.course)) && !r.edited && !findCourse(known, r.course)) { r.keep = false; r.droppedBefore = true; }
   for (const r of st.courses) {
-    const c = byName.get(courseKey(r.course)); if (!c) continue;
+    const c = findCourse(known, r.course); if (!c) continue;
     if (!r.code && c.code) r.code = c.code;
     if (!r.edited) {
       if (c.credit) r.credit = c.credit;
@@ -1373,9 +1398,10 @@ function studentFromMpr(rec, prev, sky, month) {
     if (s.restriction) st.flags.push(s.restriction);
   }
   // Earlier months: use the record from before this month (re-running a month doesn't count twice).
-  const ref = prev ? (prev.month === month ? prev.before : prev) : null;
-  st.before = ref ? { month: ref.month, satisfactory: ref.satisfactory !== false, ipCount: ref.ipCount || 0, absences: ref.absences || [] } : null;
-  st.ipCount = st.satisfactory ? 0 : (ref && ref.satisfactory === false ? (ref.ipCount || 1) + 1 : 1);
+  let ref = prev ? (prev.month === month ? prev.before : prev) : null;
+  if (ref && ref.satisfactory === undefined) ref = { ...ref, unknown: true };
+  st.before = ref && !ref.unknown ? { month: ref.month, satisfactory: ref.satisfactory !== false, ipCount: ref.ipCount || 0, absences: ref.absences || [] } : null;
+  st.ipCount = st.satisfactory ? 0 : (ref && !ref.unknown && ref.satisfactory === false ? (ref.ipCount || 1) + 1 : 1);
   const toUs = d => { const m2 = /^(\d\d)\/(\d\d)\/(\d\d)$/.exec(d); return m2 ? `${m2[1]}/${m2[2]}/20${m2[3]}` : d; };
   st.absences = [...new Set([...((ref && ref.absences) || []), ...st.absenceDates.map(toUs)])];
   return st;
@@ -1469,14 +1495,26 @@ function nameFromFile(fn) {
   return String(fn || "").split("/").pop().replace(/\.[a-z]+$/i, "").replace(/\b(copy of|updated|wslp|wlsp|written student learning plan|and intervention plan \d|intervention plan|\d{4}-\d{2,4}|\d{4}|january|february|march|april|may|june|july|august|september|october|november|december)\b/gi, " ")
     .replace(/[_\-]+/g, " ").replace(/\s+/g, " ").trim();
 }
+// "SV 26 Civics 04161" -> Civics / 04161; "SV HS 2026 Helwick Physical Contract: 1st Semester 8001" -> Helwick Physical Contract / 08001
 function splitTitle(t) {
-  const m = /\b(?:WA)?(\d{5})\b/.exec(t || "");
-  return { course: (t || "").replace(/\b(?:WA)?\d{5}\b/, "").replace(/[\s,;\-–]+$/, "").replace(/^[\s,;\-–]+/, "").trim(), code: m ? m[1] : "" };
+  t = String(t || "").trim();
+  const m = /(?:^|[\s\-–])(?:WA)?(\d{4,5})\s*$/.exec(t) || /\b(?:WA)?(\d{5})\b/.exec(t);
+  const code = m ? m[1].padStart(5, "0") : "";
+  const course = cleanCourse(t.replace(/\b(?:WA)?\d{5}\b(?!\s*$)/, "")).replace(/[\s,;\-–]+$/, "").replace(/^[\s,;\-–]+/, "").trim();
+  return { course, code };
+}
+// A student's name from a "Last, First" folder (as in a Google Drive download), otherwise from the file name.
+function nameFromPath(path) {
+  const parts = String(path || "").split("/").filter(Boolean);
+  for (let i = parts.length - 2; i >= 0; i--) if (/^[A-Za-z' \-]+,\s*[A-Za-z' \-]+$/.test(parts[i].trim())) return parts[i].trim();
+  const n = nameFromFile(path);
+  return /\d/.test(n) || n.split(" ").length < 2 ? "" : n;
 }
 
 // Sequence parser for .docx / text: tokens are the cell texts in reading order (empty cells dropped).
 function parseManualTokens(lines, fileName) {
   const text = lines.join("\n"), hf = headerFields(text);
+  if (!/LIST OF COURSES/i.test(text)) return null;   // not a WSLP (e.g. an MPR or a letter)
   const sections = [];
   let cur = null;
   const toks = lines.map(l => l.replace(/ /g, " ").trim());
@@ -1524,8 +1562,8 @@ function parseManualTokens(lines, fileName) {
         grade: /skyward/i.test(r.grade) ? "" : r.grade, standards: true, gradReq: true });
     }
   }
-  const name = hf.name || nameFromFile(fileName);
-  if (!name) return null;
+  const name = hf.name || nameFromPath(fileName);
+  if (!name || (!out[1].length && !out[2].length)) return null;   // a blank template
   const sem = out[2].length ? 2 : 1;
   return { v: "manual", name, grade: hf.grade, startDate: fullYear(hf.startDate), revDate: "", month: "", semester: sem,
     courses: sem === 2 ? out[2] : out[1], sem1: out[1], removed: [], source: "hand-made WSLP", nameFromFile: !hf.name };
@@ -1578,8 +1616,8 @@ async function parseManualPdf(pdfjsLib, bytes, fileName) {
       });
     });
   }
-  const name = hf.name || nameFromFile(fileName);
-  if (!name) return null;
+  const name = hf.name || nameFromPath(fileName);
+  if (!name || (!out[1].length && !out[2].length)) return null;   // a blank template
   const sem = out[2].length ? 2 : 1;
   return { v: "manual", name, grade: hf.grade, startDate: fullYear(hf.startDate), revDate: "", month: "", semester: sem,
     courses: sem === 2 ? out[2] : out[1], sem1: out[1], removed: [], source: "hand-made WSLP", nameFromFile: !hf.name };
@@ -1601,6 +1639,7 @@ async function docxLines(JSZip, bytes) {
 
 // One earlier WSLP of any kind. Generated ones carry their own data; hand-made ones are read from the page.
 async function readAnyWslp(pdfjsLib, JSZip, fileName, bytes) {
+  if (/(^|\/)unenrolled\//i.test(fileName)) return null;
   if (/\.pdf$/i.test(fileName)) {
     const d = await readPreviousWslp(pdfjsLib, bytes.slice(0)).catch(() => null);
     if (d && d.v !== 0) return d;
@@ -1612,7 +1651,56 @@ async function readAnyWslp(pdfjsLib, JSZip, fileName, bytes) {
   return null;
 }
 
-return { CONCERNS, readPdf, looksLikeSkyward, looksLikeEdgenuity, parseEdgenuity, parseSkyward, letter, cleanCourse, cedarsCode, applyGrade, combine, proposeChecks, formatDates, draftComment, claudePrompt, buildReport, pdfText, verifyText, fileName, studentStats, buildSummary, buildEmailList, DOC_LABEL, PROGRAM_OF_STUDIES, DEFAULT_REASON, semesterFor, wslpFileName, prepareWslp, wslpChanges, buildWslp, readPreviousWslp, nameKey, courseKey, mergePrevious, applyPrevious, verifyWslpText, wslpWarnings, buildWslpSummary, STRATEGIES, preparePlan, courseOfStudy, draftPlan, buildIntervention, PACKET_LABEL, packetFileName, studentFolder, buildPacket, readMpr, studentFromMpr, ABSENCE_LIMIT, limitReasons, defaultNotice, wslpOnlyFileName, buildStudentWslp, buildWslpIpSummary, parseManualTokens, readAnyWslp };
+
+// ======================================================================================
+// The teacher's tracking spreadsheet (.xlsx): "<Month> MPR sent" followed by a
+// "Satisfactory/Unsatisfactory" column for each month. Gives each student's last
+// recorded month and how many unsatisfactory months in a row led up to it.
+// ======================================================================================
+async function readTrackingXlsx(JSZip, bytes, beforeMonth) {
+  const z = await JSZip.loadAsync(bytes);
+  const xml = async p => z.file(p) ? await z.file(p).async("string") : "";
+  const dec = t => t.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'");
+  const shared = [...(await xml("xl/sharedStrings.xml")).matchAll(/<si>([\s\S]*?)<\/si>/g)].map(m => dec([...m[1].matchAll(/<t[^>]*>([^<]*)<\/t>/g)].map(x => x[1]).join("")));
+  const sheetName = Object.keys(z.files).filter(n => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort()[0];
+  if (!sheetName) return null;
+  const rows = [];
+  for (const rm of (await xml(sheetName)).matchAll(/<row[^>]*>([\s\S]*?)<\/row>/g)) {
+    const row = [];
+    for (const cm of rm[1].matchAll(/<c r="([A-Z]+)\d+"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+      const col = [...cm[1]].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+      const v = /<v>([^<]*)<\/v>/.exec(cm[3] || ""), is = /<is>[\s\S]*?<t[^>]*>([^<]*)<\/t>/.exec(cm[3] || "");
+      row[col] = /t="s"/.test(cm[2]) && v ? shared[+v[1]] : is ? dec(is[1]) : v ? dec(v[1]) : "";
+    }
+    rows.push(row);
+  }
+  if (!rows.length) return null;
+  const head = rows[0].map(h => String(h || "").replace(/\s+/g, " ").trim());
+  const months = [];
+  head.forEach((h, i) => {
+    const m = /^(January|February|March|April|May|June|July|August|September|October|November|December)\b.*MPR/i.exec(h);
+    if (!m) return;
+    const sat = head.findIndex((x, j) => j > i && /satisfactory/i.test(x));
+    if (sat > i && sat - i <= 3) months.push({ month: m[1][0].toUpperCase() + m[1].slice(1).toLowerCase(), col: sat });
+  });
+  if (!months.length) return null;
+  const stop = beforeMonth ? months.findIndex(m => beforeMonth.startsWith(m.month)) : -1;
+  const usable = stop >= 0 ? months.slice(0, stop) : months;
+  const out = new Map();
+  for (const row of rows.slice(1)) {
+    const name = String(row[0] || "").trim();
+    if (!name) continue;
+    const vals = usable.map(m => ({ month: m.month, v: String(row[m.col] || "").trim().toLowerCase() })).filter(x => x.v);
+    if (!vals.length) continue;
+    const last = vals[vals.length - 1];
+    let streak = 0;
+    for (let i = vals.length - 1; i >= 0 && vals[i].v.startsWith("unsat"); i--) streak++;
+    out.set(nameKey(name), { name, month: last.month, satisfactory: !last.v.startsWith("unsat"), ipCount: streak, history: vals.map(x => `${x.month}: ${x.v.startsWith("unsat") ? "Unsatisfactory" : "Satisfactory"}`) });
+  }
+  return out;
+}
+
+return { CONCERNS, readPdf, looksLikeSkyward, looksLikeEdgenuity, parseEdgenuity, parseSkyward, letter, cleanCourse, cedarsCode, applyGrade, combine, proposeChecks, formatDates, draftComment, claudePrompt, buildReport, pdfText, verifyText, fileName, studentStats, buildSummary, buildEmailList, DOC_LABEL, PROGRAM_OF_STUDIES, DEFAULT_REASON, semesterFor, wslpFileName, prepareWslp, wslpChanges, buildWslp, readPreviousWslp, nameKey, courseKey, findByName, findCourse, mergePrevious, applyPrevious, verifyWslpText, wslpWarnings, buildWslpSummary, STRATEGIES, preparePlan, courseOfStudy, draftPlan, buildIntervention, PACKET_LABEL, packetFileName, studentFolder, buildPacket, readMpr, studentFromMpr, ABSENCE_LIMIT, limitReasons, defaultNotice, wslpOnlyFileName, buildStudentWslp, buildWslpIpSummary, parseManualTokens, readAnyWslp, readTrackingXlsx };
 })();
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -1625,7 +1713,7 @@ const el = (tag, props = {}, ...kids) => {
   return n;
 };
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
-const state = { sky: null, mprs: new Map(), students: [], flags: [], built: null, template: null, previous: new Map() };
+const state = { sky: null, tracking: new Map(), trackingBytes: null, mprs: new Map(), students: [], flags: [], built: null, template: null, previous: new Map() };
 let downloads = null, dirty = false;
 
 // ---------- Step 1 ----------
@@ -1660,7 +1748,7 @@ function semNow() { return Number($("semester").value) || 1; }
 // Switching to Semester 2 brings forward each student's Semester 1 courses from the imported WSLPs.
 function semesterChanged() {
   if (!state.students.length) return;
-  for (const st of state.students) { st.semNow = semNow(); core.applyPrevious(st, state.previous.get(core.nameKey(st.name)), semNow()); }
+  for (const st of state.students) { st.semNow = semNow(); core.applyPrevious(st, core.findByName(state.previous, st.name), semNow()); }
   renderReview();
 }
 function monthName() { return $("month").value.split(" ")[0]; }
@@ -1708,9 +1796,11 @@ wireMany("dropMpr", "pickMpr", "fileMpr", async files => {
   });
   if (!state.mprs.size) { mark(2, false); status("statMpr", "No Monthly Progress Reports found. Upload the MPR folder (.zip) or the MPR PDFs made by the MPR Maker.", "bad"); return; }
   const m = [...months];
+  if (m.length === 1 && m[0] !== $("month").value && state.trackingBytes) { /* month changes below; re-read the sheet afterwards */ }
   if (m.length === 1 && m[0] !== $("month").value) { const sel = $("month"); if (![...sel.options].some(o => o.value === m[0])) sel.append(el("option", { value: m[0], text: m[0] })); sel.value = m[0]; $("semester").value = String(core.semesterFor(m[0])); step1(); }
   const unsat = [...state.mprs.values()].filter(r => !r.satisfactory).length;
   status("statMpr", `Read ${read} MPR(s) for ${state.mprs.size} student(s) (${m.join(", ")}). ${unsat} not making satisfactory progress.` + (other ? ` ${other} other file(s) skipped.` : ""), "ok");
+  if (state.trackingBytes) state.tracking = (await core.readTrackingXlsx(JSZip, state.trackingBytes, $("month").value)) || new Map();
   mark(2, true); combine();
 });
 
@@ -1731,18 +1821,25 @@ wireMany("dropSky", "pickSky", "fileSky", async files => {
 // Step 1: last month's WSLPs (optional)
 wireMany("dropPrev", "pickPrev", "filePrev", async files => {
   status("statPrev", "Reading…");
-  let read = 0, manual = 0, fromFile = [], skipped = [];
+  let read = 0, manual = 0, fromFile = [], skipped = [], sheet = "";
   await eachFile(files, async (name, bytes) => {
     try {
+      if (/\.xlsx$/i.test(name)) {
+        const t = await core.readTrackingXlsx(JSZip, bytes, $("month").value);
+        if (t && t.size) { state.trackingBytes = bytes; state.tracking = t; sheet = name.split("/").pop(); } else skipped.push(name.split("/").pop());
+        return;
+      }
       const d = await core.readAnyWslp(pdfjsLib, JSZip, name, bytes);
+      if (d && $("tname").value.trim() && core.nameKey(d.name) === core.nameKey($("tname").value)) { skipped.push(name.split("/").pop()); return; }   // a template in the teacher's own folder
       if (d) { core.mergePrevious(state.previous, d); read++; if (d.v === "manual") manual++; if (d.nameFromFile) fromFile.push(d.name); }
       else skipped.push(name.split("/").pop());
     } catch (e) { skipped.push(name.split("/").pop()); }
-  }, /\.(pdf|docx|txt)$/i);
+  }, /\.(pdf|docx|txt|xlsx)$/i);
   const withDates = [...state.previous.values()].filter(d => d.startDate).length;
   status("statPrev", `Read ${read} earlier WSLP(s) for ${state.previous.size} student(s)` + (manual ? ` (${manual} hand-made)` : "") + `; ${withDates} have start dates.` +
     (fromFile.length ? ` No student name inside ${fromFile.length} file(s), so the file name was used: ${fromFile.join(", ")}.` : "") +
-    (skipped.length ? ` Not read: ${skipped.join(", ")}.` : "") + (state.students.length ? "" : " They are applied when you add the MPRs."), read ? "ok" : "bad");
+    (sheet ? ` Tracking sheet "${sheet}": earlier Satisfactory/Unsatisfactory months for ${state.tracking.size} student(s).` : "") +
+    (skipped.length ? ` Not read: ${skipped.length} file(s) (blank templates, MPRs, letters).` : "") + (state.students.length ? "" : " They are applied when you add the MPRs."), read || sheet ? "ok" : "bad");
   if (state.students.length) combine();
 });
 
@@ -1752,7 +1849,10 @@ function combine() {
   const month = $("month").value, prevSt = new Map(state.students.map(s => [s.key, s]));
   const students = [];
   for (const rec of state.mprs.values()) {
-    const prev = state.previous.get(core.nameKey(rec.name));
+    let prev = core.findByName(state.previous, rec.name);
+    const trk = core.findByName(state.tracking, rec.name);
+    // The tracking sheet supplies last month's Satisfactory/Unsatisfactory when the earlier WSLP doesn't
+    if (trk && (!prev || prev.satisfactory === undefined)) prev = { ...(prev || { name: rec.name, courses: [] }), month: trk.month, satisfactory: trk.satisfactory, ipCount: trk.ipCount, fromSheet: trk.history.join(", ") };
     const s = core.studentFromMpr(rec, prev, state.sky, month);
     const old = prevSt.get(s.key);
     if (old) {   // re-uploading keeps everything typed so far
@@ -1774,8 +1874,8 @@ function combine() {
   }
   students.sort((a, b) => a.last.localeCompare(b.last) || a.first.localeCompare(b.first));
   state.flags = state.sky ? [] : ["No Skyward report added: absences this month are not counted toward the limit of 3."];
-  const have = new Set(students.map(s => core.nameKey(s.name)));
-  const orphans = [...state.previous.values()].filter(d => !have.has(core.nameKey(d.name))).map(d => d.name);
+  const matched = new Set(students.map(s => core.findByName(state.previous, s.name)).filter(Boolean));
+  const orphans = [...state.previous.values()].filter(d => !matched.has(d)).map(d => d.name);
   if (orphans.length) state.flags.push(`Earlier WSLP(s) with no MPR this month (check the name matches the MPR): ${orphans.join(", ")}.`);
   dirty = true; state.students = students; state.built = null; $("result").hidden = true;
   enable("s4", true); enable("s5", true); renderReview(); mark(4, true); refreshBuild();
@@ -1817,7 +1917,7 @@ function card(st) {
       el("thead", {}, el("tr", {}, ["Course", "Actual grade", "Grade", "Passing", "Complete", "Goal", "On target"].map(h => el("th", { text: h })))),
       el("tbody", {}, st.courses.map(r => el("tr", {}, el("td", { text: r.course }), el("td", { text: r.started ? r.actual.toFixed(1) + "%" : "—" }), el("td", { text: r.letter }),
         el("td", { text: r.started ? (r.gradeOk ? "Yes" : "No") : "—" }), el("td", { text: r.percent + "%" }), el("td", { text: r.goalLabel.replace("Goal: ", "") }), el("td", { text: r.completeOk ? "Yes" : "No" })))))));
-    const prevTxt = st.before ? `Last month (${st.before.month}): ${st.before.satisfactory ? "Satisfactory" : "Intervention Plan " + st.before.ipCount}.` : "No earlier month imported.";
+    const prevTxt = st.before ? `Last month (${st.before.month}): ${st.before.satisfactory ? "Satisfactory" : "Intervention Plan " + st.before.ipCount}.` : "No earlier month imported (add last month's WSLPs or your tracking sheet in step 1).";
     body.append(el("div", { class: "two" },
       el("div", { class: "checks" }, el("label", { class: "f", text: "Satisfactory monthly progress (from the MPR)" }),
         ...[["Yes", true], ["No (Intervention Plan)", false]].map(([t, v]) => el("label", {}, el("input", { type: "radio", name: "sat-" + st.key, checked: st.satisfactory === v, onchange: () => {

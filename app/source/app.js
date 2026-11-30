@@ -13,7 +13,7 @@ const el = (tag, props = {}, ...kids) => {
   return n;
 };
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
-const state = { sky: null, mprs: new Map(), students: [], flags: [], built: null, template: null, previous: new Map() };
+const state = { sky: null, tracking: new Map(), trackingBytes: null, mprs: new Map(), students: [], flags: [], built: null, template: null, previous: new Map() };
 let downloads = null, dirty = false;
 
 // ---------- Step 1 ----------
@@ -48,7 +48,7 @@ function semNow() { return Number($("semester").value) || 1; }
 // Switching to Semester 2 brings forward each student's Semester 1 courses from the imported WSLPs.
 function semesterChanged() {
   if (!state.students.length) return;
-  for (const st of state.students) { st.semNow = semNow(); core.applyPrevious(st, state.previous.get(core.nameKey(st.name)), semNow()); }
+  for (const st of state.students) { st.semNow = semNow(); core.applyPrevious(st, core.findByName(state.previous, st.name), semNow()); }
   renderReview();
 }
 function monthName() { return $("month").value.split(" ")[0]; }
@@ -96,9 +96,11 @@ wireMany("dropMpr", "pickMpr", "fileMpr", async files => {
   });
   if (!state.mprs.size) { mark(2, false); status("statMpr", "No Monthly Progress Reports found. Upload the MPR folder (.zip) or the MPR PDFs made by the MPR Maker.", "bad"); return; }
   const m = [...months];
+  if (m.length === 1 && m[0] !== $("month").value && state.trackingBytes) { /* month changes below; re-read the sheet afterwards */ }
   if (m.length === 1 && m[0] !== $("month").value) { const sel = $("month"); if (![...sel.options].some(o => o.value === m[0])) sel.append(el("option", { value: m[0], text: m[0] })); sel.value = m[0]; $("semester").value = String(core.semesterFor(m[0])); step1(); }
   const unsat = [...state.mprs.values()].filter(r => !r.satisfactory).length;
   status("statMpr", `Read ${read} MPR(s) for ${state.mprs.size} student(s) (${m.join(", ")}). ${unsat} not making satisfactory progress.` + (other ? ` ${other} other file(s) skipped.` : ""), "ok");
+  if (state.trackingBytes) state.tracking = (await core.readTrackingXlsx(JSZip, state.trackingBytes, $("month").value)) || new Map();
   mark(2, true); combine();
 });
 
@@ -119,18 +121,25 @@ wireMany("dropSky", "pickSky", "fileSky", async files => {
 // Step 1: last month's WSLPs (optional)
 wireMany("dropPrev", "pickPrev", "filePrev", async files => {
   status("statPrev", "Reading…");
-  let read = 0, manual = 0, fromFile = [], skipped = [];
+  let read = 0, manual = 0, fromFile = [], skipped = [], sheet = "";
   await eachFile(files, async (name, bytes) => {
     try {
+      if (/\.xlsx$/i.test(name)) {
+        const t = await core.readTrackingXlsx(JSZip, bytes, $("month").value);
+        if (t && t.size) { state.trackingBytes = bytes; state.tracking = t; sheet = name.split("/").pop(); } else skipped.push(name.split("/").pop());
+        return;
+      }
       const d = await core.readAnyWslp(pdfjsLib, JSZip, name, bytes);
+      if (d && $("tname").value.trim() && core.nameKey(d.name) === core.nameKey($("tname").value)) { skipped.push(name.split("/").pop()); return; }   // a template in the teacher's own folder
       if (d) { core.mergePrevious(state.previous, d); read++; if (d.v === "manual") manual++; if (d.nameFromFile) fromFile.push(d.name); }
       else skipped.push(name.split("/").pop());
     } catch (e) { skipped.push(name.split("/").pop()); }
-  }, /\.(pdf|docx|txt)$/i);
+  }, /\.(pdf|docx|txt|xlsx)$/i);
   const withDates = [...state.previous.values()].filter(d => d.startDate).length;
   status("statPrev", `Read ${read} earlier WSLP(s) for ${state.previous.size} student(s)` + (manual ? ` (${manual} hand-made)` : "") + `; ${withDates} have start dates.` +
     (fromFile.length ? ` No student name inside ${fromFile.length} file(s), so the file name was used: ${fromFile.join(", ")}.` : "") +
-    (skipped.length ? ` Not read: ${skipped.join(", ")}.` : "") + (state.students.length ? "" : " They are applied when you add the MPRs."), read ? "ok" : "bad");
+    (sheet ? ` Tracking sheet "${sheet}": earlier Satisfactory/Unsatisfactory months for ${state.tracking.size} student(s).` : "") +
+    (skipped.length ? ` Not read: ${skipped.length} file(s) (blank templates, MPRs, letters).` : "") + (state.students.length ? "" : " They are applied when you add the MPRs."), read || sheet ? "ok" : "bad");
   if (state.students.length) combine();
 });
 
@@ -140,7 +149,10 @@ function combine() {
   const month = $("month").value, prevSt = new Map(state.students.map(s => [s.key, s]));
   const students = [];
   for (const rec of state.mprs.values()) {
-    const prev = state.previous.get(core.nameKey(rec.name));
+    let prev = core.findByName(state.previous, rec.name);
+    const trk = core.findByName(state.tracking, rec.name);
+    // The tracking sheet supplies last month's Satisfactory/Unsatisfactory when the earlier WSLP doesn't
+    if (trk && (!prev || prev.satisfactory === undefined)) prev = { ...(prev || { name: rec.name, courses: [] }), month: trk.month, satisfactory: trk.satisfactory, ipCount: trk.ipCount, fromSheet: trk.history.join(", ") };
     const s = core.studentFromMpr(rec, prev, state.sky, month);
     const old = prevSt.get(s.key);
     if (old) {   // re-uploading keeps everything typed so far
@@ -162,8 +174,8 @@ function combine() {
   }
   students.sort((a, b) => a.last.localeCompare(b.last) || a.first.localeCompare(b.first));
   state.flags = state.sky ? [] : ["No Skyward report added: absences this month are not counted toward the limit of 3."];
-  const have = new Set(students.map(s => core.nameKey(s.name)));
-  const orphans = [...state.previous.values()].filter(d => !have.has(core.nameKey(d.name))).map(d => d.name);
+  const matched = new Set(students.map(s => core.findByName(state.previous, s.name)).filter(Boolean));
+  const orphans = [...state.previous.values()].filter(d => !matched.has(d)).map(d => d.name);
   if (orphans.length) state.flags.push(`Earlier WSLP(s) with no MPR this month (check the name matches the MPR): ${orphans.join(", ")}.`);
   dirty = true; state.students = students; state.built = null; $("result").hidden = true;
   enable("s4", true); enable("s5", true); renderReview(); mark(4, true); refreshBuild();
@@ -205,7 +217,7 @@ function card(st) {
       el("thead", {}, el("tr", {}, ["Course", "Actual grade", "Grade", "Passing", "Complete", "Goal", "On target"].map(h => el("th", { text: h })))),
       el("tbody", {}, st.courses.map(r => el("tr", {}, el("td", { text: r.course }), el("td", { text: r.started ? r.actual.toFixed(1) + "%" : "—" }), el("td", { text: r.letter }),
         el("td", { text: r.started ? (r.gradeOk ? "Yes" : "No") : "—" }), el("td", { text: r.percent + "%" }), el("td", { text: r.goalLabel.replace("Goal: ", "") }), el("td", { text: r.completeOk ? "Yes" : "No" })))))));
-    const prevTxt = st.before ? `Last month (${st.before.month}): ${st.before.satisfactory ? "Satisfactory" : "Intervention Plan " + st.before.ipCount}.` : "No earlier month imported.";
+    const prevTxt = st.before ? `Last month (${st.before.month}): ${st.before.satisfactory ? "Satisfactory" : "Intervention Plan " + st.before.ipCount}.` : "No earlier month imported (add last month's WSLPs or your tracking sheet in step 1).";
     body.append(el("div", { class: "two" },
       el("div", { class: "checks" }, el("label", { class: "f", text: "Satisfactory monthly progress (from the MPR)" }),
         ...[["Yes", true], ["No (Intervention Plan)", false]].map(([t, v]) => el("label", {}, el("input", { type: "radio", name: "sat-" + st.key, checked: st.satisfactory === v, onchange: () => {

@@ -129,8 +129,8 @@ html.locked header.top,html.locked main,html.locked dialog{display:none}
     </div>
     <p class="mini" id="folderPreview"></p>
     <label class="f">Last month's updated WSLPs</label>
-    <p class="mini">Add last month's updated WSLPs: the ones this app made, or your own hand-filled WSLPs (PDF downloaded from Google Docs, Word .docx, or a .zip of them). Name each hand-made file with the student's name (e.g. "Jane Doe WSLP.pdf") in case the name isn't inside the file. They bring forward each student's start date, CEDARS codes, credits, teachers, weekly hours, Semester 1 courses, the Intervention Plan count and absences. Anything you have already typed is never replaced.</p>
-    <div class="drop" id="dropPrev"><strong>Drop earlier WSLPs here (PDF, Word or .zip)</strong><span class="mini">or</span><br><button type="button" class="ghost" id="pickPrev">Choose files</button><input type="file" id="filePrev" multiple accept="application/pdf,.pdf,.zip,application/zip,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.txt"></div>
+    <p class="mini">Add last month's updated WSLPs: the ones this app made, or your own hand-filled WSLPs (PDF downloaded from Google Docs, Word .docx, or a .zip of them). A whole Google Drive folder (.zip) works: each student's folder name is used when the name isn't inside the file, and the Unenrolled folder, blank templates and old MPRs are skipped. Add your tracking spreadsheet (.xlsx) too, so last month's Satisfactory/Unsatisfactory sets the Intervention Plan numbers. They bring forward each student's start date, CEDARS codes, credits, teachers, weekly hours, Semester 1 courses, the Intervention Plan count and absences. Anything you have already typed is never replaced.</p>
+    <div class="drop" id="dropPrev"><strong>Drop earlier WSLPs and your tracking sheet here (PDF, Word, .xlsx or .zip)</strong><span class="mini">or</span><br><button type="button" class="ghost" id="pickPrev">Choose files</button><input type="file" id="filePrev" multiple accept="application/pdf,.pdf,.zip,application/zip,.xlsx,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.txt"></div>
     <div class="status" id="statPrev" role="status"></div>
   </section>
 
@@ -172,7 +172,7 @@ html.locked header.top,html.locked main,html.locked dialog{display:none}
     <h2><span class="num">4</span>Review each student</h2>
     <p class="lead">Each card shows what the MPR says, the Intervention Plan (when progress is not satisfactory, numbered 1, 2, 3 for consecutive months) and the WSLP. Everything can be edited. A red LIMIT REACHED marks students with 3 absences or a third consecutive Intervention Plan.</p>
     <ul class="flags" id="globalFlags"></ul>
-    <label class="autobox" for="autoCom"><input type="checkbox" id="autoCom"><span><strong>Auto populate intervention goals</strong><br><span class="mini">Fills the goals for students not making satisfactory progress with drafts you can edit.</span></span></label>
+    <label class="autobox" for="autoCom"><input type="checkbox" id="autoCom" checked><span><strong>Auto populate intervention goals</strong><br><span class="mini">Fills the goals for students not making satisfactory progress with drafts you can edit.</span></span></label>
     <div id="cards"></div>
   </section>
 

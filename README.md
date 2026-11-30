@@ -7,7 +7,8 @@ make MPRs. You give it:
 | --- | --- |
 | This month's **MPR folder** (.zip) or MPR PDFs | Each student's courses, grades, percent complete, recipients, and whether the Satisfactory box is Yes or No |
 | **Last month's updated WSLPs** (.zip or PDFs) | Start dates, CEDARS codes, credits, teachers, hours, Semester 1 courses, the Intervention Plan count and absences so far |
-| or, this school year, **your hand-filled WSLPs** (PDF from Google Docs, Word .docx, or a .zip of them) | Student name, grade, start date and each semester's course list (title & CEDARS code, credit, teacher, hours). Name each file with the student's name in case the name isn't inside the file. Earlier absence dates and the Intervention Plan count aren't on the hand-filled form: type them on the student's card the first month. |
+| **Your tracking spreadsheet** (.xlsx, optional) | Each month's Satisfactory/Unsatisfactory, so the first generated month numbers Intervention Plans correctly |
+| or, this school year, **your hand-filled WSLPs** (PDF from Google Docs, Word .docx, or a .zip of them) | Student name, grade, start date and each semester's course list (title & CEDARS code, credit, teacher, hours). A whole Google Drive folder (.zip) works: student folders named "Last, First" give the name; the Unenrolled folder, blank and grade-level templates, MPRs and letters are skipped. Name spellings may differ slightly ("Madi"/"Madilyn"). Earlier absence dates and the Intervention Plan count aren't on the hand-filled form: type them on the student's card the first month. |
 | **Skyward** Information Report with Attendance Detail (optional) | This month's Seaview absence dates |
 
 For each student it makes one PDF, in a folder named `<Student Name> - <Month Year>`:
