@@ -36,12 +36,14 @@ let downloads = null, dirty = false;
   $("reason").addEventListener("change", () => { for (const st of state.students) if (!st.reasonEdited) { st.reason = $("reason").value.trim() || core.DEFAULT_REASON; st.rerender && st.rerender(); } });
   step1();
 }
+// Last name for the folder: the box, or the last word of "Your name".
+function lastName() { return $("tlast").value.trim() || ($("tname").value.trim().split(/\s+/).pop() || "").replace(/[^A-Za-z'\-]/g, ""); }
 function step1() {
-  const last = $("tlast").value.trim();
+  const last = lastName();
   try { localStorage.setItem("svreport-teacher", JSON.stringify({ name: $("tname").value.trim(), last })); } catch (e) {}
   $("folderPreview").textContent = last ? `Your folder will be named "${folderName()}", with one folder per student holding "Student Name Updated WSLP ${$("month").value}.pdf" (or "... Updated WSLP and Intervention Plan 1 ...").` : "Enter your last name to continue.";
   const ok = !!last;
-  mark(1, ok); enable("s2", ok); enable("s3", ok);
+  mark(1, ok); enable("s2", true); enable("s3", true);   // the uploads always work; the name is only needed to name the folder
   refreshBuild();
 }
 function semNow() { return Number($("semester").value) || 1; }
@@ -52,7 +54,7 @@ function semesterChanged() {
   renderReview();
 }
 function monthName() { return $("month").value.split(" ")[0]; }
-function folderName() { return `WSLP DV ${$("tlast").value.trim()} ${$("month").value}`; }
+function folderName() { return `WSLP DV ${lastName() || "Teacher"} ${$("month").value}`; }
 // Intervention plan goals run to the 27th of the next month.
 function nextMonthText() { const i = MONTHS.indexOf(monthName()); return `${MONTHS[(i + 1) % 12]} 27`; }
 const schoolYear = () => { const b = Number($("planend").value.slice(0, 4)); return b ? `${b - 1}-${String(b).slice(2)}` : ""; };
@@ -67,13 +69,40 @@ function mark(n, done) {
 
 // ---------- Uploads ----------
 function status(id, msg, kind) { const s = $(id); s.textContent = msg; s.className = "status" + (kind ? " " + kind : ""); }
-function wireMany(dropId, pickId, fileId, handler) {
+// A file that remembers its folder path (so "Last, First/KE WSLP.docx" keeps the student's folder name).
+const withPath = (file, path) => ({ name: path || file.webkitRelativePath || file.name, type: file.type, arrayBuffer: () => file.arrayBuffer() });
+// Everything inside dropped folders (any depth).
+async function droppedFiles(dt) {
+  const items = [...(dt.items || [])].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  if (!items.length) return [...dt.files].map(f => withPath(f));
+  const out = [];
+  const walk = async (entry, path) => {
+    if (entry.isFile) { const f = await new Promise((res, rej) => entry.file(res, rej)); out.push(withPath(f, path + entry.name)); return; }
+    if (entry.isDirectory) {
+      const reader = entry.createReader(); let batch;
+      do { batch = await new Promise((res, rej) => reader.readEntries(res, rej)); for (const e of batch) await walk(e, path + entry.name + "/"); } while (batch.length);
+    }
+  };
+  for (const e of items) await walk(e, "");
+  return out;
+}
+const wireManyWith = (statId, folderId) => (dropId, pickId, fileId, handler) => wireMany(dropId, pickId, fileId, handler, statId, folderId);
+function wireMany(dropId, pickId, fileId, handler, statId, folderId) {
   const drop = $(dropId), input = $(fileId);
+  const run = async files => {
+    try { if (!files.length) throw new Error("No files were received. Try the Choose button, or drop the .zip itself."); await handler(files); }
+    catch (e) { if (statId) status(statId, "Couldn't read those files: " + (e && e.message ? e.message : e) + " Try the .zip, the PDFs themselves, or the Choose folder button.", "bad"); }
+  };
   $(pickId).addEventListener("click", () => input.click());
-  input.addEventListener("change", async () => { await handler([...input.files]); input.value = ""; });
+  input.addEventListener("change", async () => { await run([...input.files].map(f => withPath(f))); input.value = ""; });
+  if (folderId && $(folderId)) {
+    const fin = $(folderId + "In");
+    $(folderId).addEventListener("click", () => fin.click());
+    fin.addEventListener("change", async () => { await run([...fin.files].map(f => withPath(f))); fin.value = ""; });
+  }
   drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
   drop.addEventListener("dragleave", () => drop.classList.remove("over"));
-  drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); handler([...e.dataTransfer.files]); });
+  drop.addEventListener("drop", async e => { e.preventDefault(); drop.classList.remove("over"); let files = []; try { files = await droppedFiles(e.dataTransfer); } catch (err) { files = [...e.dataTransfer.files].map(f => withPath(f)); } await run(files); });
 }
 // Every file of the given kinds inside the chosen files (a .zip folder is opened).
 async function eachFile(files, fn, exts = /\.pdf$/i) {
@@ -83,12 +112,13 @@ async function eachFile(files, fn, exts = /\.pdf$/i) {
       const z = await JSZip.loadAsync(bytes);
       for (const e of Object.values(z.files)) if (!e.dir && exts.test(e.name) && !/(^|\/)(__MACOSX|\._)/.test(e.name)) await fn(e.name, await e.async("uint8array"));
     } else if (exts.test(f.name) || (f.type === "application/pdf" && exts.test(".pdf"))) await fn(f.name, bytes);
+    else if (!/\.(ds_store|ini)$/i.test(f.name) && !/(^|\/)\./.test(f.name)) { /* other file types are ignored */ }
   }
 }
 const eachPdf = (files, fn) => eachFile(files, fn);
 
 // Step 2: the month's MPRs
-wireMany("dropMpr", "pickMpr", "fileMpr", async files => {
+wireManyWith("statMpr", "folderMpr")("dropMpr", "pickMpr", "fileMpr", async files => {
   status("statMpr", "Reading the MPRs…");
   let read = 0, other = 0, months = new Set();
   await eachPdf(files, async (name, bytes) => {
@@ -105,7 +135,7 @@ wireMany("dropMpr", "pickMpr", "fileMpr", async files => {
 });
 
 // Step 3: Skyward (optional) for absence dates
-wireMany("dropSky", "pickSky", "fileSky", async files => {
+wireManyWith("statSky", null)("dropSky", "pickSky", "fileSky", async files => {
   const f = files[0]; if (!f) return;
   status("statSky", "Reading " + f.name + "…");
   try {
@@ -119,7 +149,7 @@ wireMany("dropSky", "pickSky", "fileSky", async files => {
 });
 
 // Step 1: last month's WSLPs (optional)
-wireMany("dropPrev", "pickPrev", "filePrev", async files => {
+wireManyWith("statPrev", "folderPrev")("dropPrev", "pickPrev", "filePrev", async files => {
   status("statPrev", "Reading…");
   let read = 0, manual = 0, fromFile = [], skipped = [], sheet = "";
   await eachFile(files, async (name, bytes) => {
@@ -322,7 +352,7 @@ $("autoCom").addEventListener("change", e => {
 });
 
 // ---------- Build ----------
-function refreshBuild() { $("build").disabled = !(state.students.length && $("tlast").value.trim()); }
+function refreshBuild() { $("build").disabled = !state.students.length; }
 async function templateBytes() {
   if (!state.template) state.template = new Uint8Array(await (await fetch("../../templates/WSLP_26-27_Template.pdf")).arrayBuffer());
   return state.template;

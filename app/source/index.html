@@ -116,7 +116,7 @@ html.locked header.top,html.locked main,html.locked dialog{display:none}
     <p class="lead">Run this after the month's MPRs. The WSLP covers the whole school year and is revised only when a student's courses change.</p>
     <div class="grid">
       <div><label class="f" for="tname">Your name (printed on the signature line)</label><input type="text" id="tname" autocomplete="name" placeholder="e.g. Ms. Rivera"></div>
-      <div><label class="f" for="tlast">Your last name (for the folder name)</label><input type="text" id="tlast" placeholder="e.g. Rivera"></div>
+      <div><label class="f" for="tlast">Your last name (for the folder name; filled from your name if left blank)</label><input type="text" id="tlast" placeholder="e.g. Rivera"></div>
       <div><label class="f" for="month">Report month</label><select id="month"></select></div>
       <div><label class="f" for="semester">Course list to fill in</label><select id="semester"><option value="1">Semester 1 (Sep to Jan)</option><option value="2">Semester 2 (Feb to Jun)</option></select></div>
       <div><label class="f" for="evaldate">WSLP meeting / revision date</label><input type="date" id="evaldate"></div>
@@ -130,14 +130,14 @@ html.locked header.top,html.locked main,html.locked dialog{display:none}
     <p class="mini" id="folderPreview"></p>
     <label class="f">Last month's updated WSLPs</label>
     <p class="mini">Add last month's updated WSLPs: the ones this app made, or your own hand-filled WSLPs (PDF downloaded from Google Docs, Word .docx, or a .zip of them). A whole Google Drive folder (.zip) works: each student's folder name is used when the name isn't inside the file, and the Unenrolled folder, blank templates and old MPRs are skipped. Add your tracking spreadsheet (.xlsx) too, so last month's Satisfactory/Unsatisfactory sets the Intervention Plan numbers. They bring forward each student's start date, CEDARS codes, credits, teachers, weekly hours, Semester 1 courses, the Intervention Plan count and absences. Anything you have already typed is never replaced.</p>
-    <div class="drop" id="dropPrev"><strong>Drop earlier WSLPs and your tracking sheet here (PDF, Word, .xlsx or .zip)</strong><span class="mini">or</span><br><button type="button" class="ghost" id="pickPrev">Choose files</button><input type="file" id="filePrev" multiple accept="application/pdf,.pdf,.zip,application/zip,.xlsx,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.txt"></div>
+    <div class="drop" id="dropPrev"><strong>Drop earlier WSLPs and your tracking sheet here (PDF, Word, .xlsx or .zip)</strong><span class="mini">or</span><br><button type="button" class="ghost" id="pickPrev">Choose files</button> <button type="button" class="ghost" id="folderPrev">Choose folder</button><input type="file" id="folderPrevIn" webkitdirectory multiple hidden><input type="file" id="filePrev" multiple accept="application/pdf,.pdf,.zip,application/zip,.xlsx,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.txt"></div>
     <div class="status" id="statPrev" role="status"></div>
   </section>
 
   <section class="step" id="s2" aria-disabled="true">
     <h2><span class="num">2</span>Upload this month's MPR folder</h2>
     <p class="lead">Add the folder you downloaded from the MPR Maker (the .zip), or the MPR PDFs. Each MPR gives the student's courses, grades, email recipients and whether progress was Satisfactory. Students who are not get an Intervention Plan.</p>
-    <div class="drop" id="dropMpr"><strong>Drop the MPR .zip or PDFs here</strong><span class="mini">or</span><br><button type="button" class="ghost" id="pickMpr">Choose files</button><input type="file" id="fileMpr" multiple accept="application/pdf,.pdf,.zip,application/zip"></div>
+    <div class="drop" id="dropMpr"><strong>Drop the MPR folder, its .zip, or the MPR PDFs here</strong><span class="mini">or</span><br><button type="button" class="ghost" id="pickMpr">Choose files</button> <button type="button" class="ghost" id="folderMpr">Choose folder</button><input type="file" id="folderMprIn" webkitdirectory multiple hidden><input type="file" id="fileMpr" multiple accept="application/pdf,.pdf,.zip,application/zip"></div>
     <div class="status" id="statMpr" role="status"></div>
   </section>
 
