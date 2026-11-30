@@ -159,10 +159,12 @@ wireManyWith("statPrev", "folderPrev")("dropPrev", "pickPrev", "filePrev", async
         if (t && t.size) { state.trackingBytes = bytes; state.tracking = t; sheet = name.split("/").pop(); } else skipped.push(name.split("/").pop());
         return;
       }
-      const d = await core.readAnyWslp(pdfjsLib, JSZip, name, bytes);
-      if (d && $("tname").value.trim() && core.nameKey(d.name) === core.nameKey($("tname").value)) { skipped.push(name.split("/").pop()); return; }   // a template in the teacher's own folder
-      if (d) { core.mergePrevious(state.previous, d); read++; if (d.v === "manual") manual++; if (d.nameFromFile) fromFile.push(d.name); }
-      else skipped.push(name.split("/").pop());
+      const got = await core.readAnyWslp(pdfjsLib, JSZip, name, bytes);
+      if (!got) { skipped.push(name.split("/").pop()); return; }
+      for (const d of Array.isArray(got) ? got : [got]) {
+        if ($("tname").value.trim() && core.nameKey(d.name) === core.nameKey($("tname").value)) { skipped.push(name.split("/").pop()); continue; }   // a template in the teacher's own folder
+        core.mergePrevious(state.previous, d); read++; if (d.v === "manual") manual++; if (d.nameFromFile) fromFile.push(d.name);
+      }
     } catch (e) { skipped.push(name.split("/").pop()); }
   }, /\.(pdf|docx|txt|xlsx)$/i);
   const withDates = [...state.previous.values()].filter(d => d.startDate).length;
@@ -364,8 +366,9 @@ $("build").addEventListener("click", async () => {
   const btn = $("build"); btn.disabled = true; $("result").hidden = true;
   const o = await opts(), month = $("month").value, folder = folderName();
   const zip = new JSZip(), dir = zip.folder(folder), review = await PDFLib.PDFDocument.create();
-  const list = state.students, problems = [], used = new Set(); let i = 0;
+  const all = state.students, list = all.filter(core.needsPdf), problems = [], used = new Set(); let i = 0;
   try {
+    if (!list.length) status("statBuild", "No student has a revised WSLP or an Intervention Plan this month; building the summary only.");
     for (const st of list) {
       status("statBuild", `Building ${st.name} (${++i} of ${list.length})…`);
       $("bar").style.width = (100 * i / list.length) + "%";
@@ -374,21 +377,23 @@ $("build").addEventListener("click", async () => {
       problems.push(...core.wslpWarnings(st));
       const bytes = await core.buildStudentWslp(PDFLib, st, o);
       problems.push(...core.verifyWslpText(st, await core.pdfText(pdfjsLib, bytes)));
-      let sub = core.studentFolder(st, month), n = 2;
-      while (used.has(sub)) sub = `${core.studentFolder(st, month)} (${n++})`;
-      used.add(sub); dir.folder(sub).file(core.wslpOnlyFileName(st, month), bytes);
+      let fname = core.wslpOnlyFileName(st, month), n = 2;
+      while (used.has(fname)) fname = core.wslpOnlyFileName(st, month).replace(/\.pdf$/, ` (${n++}).pdf`);   // two students with the same name
+      used.add(fname); dir.file(fname, bytes);
       const src = await PDFLib.PDFDocument.load(bytes);
       (await review.copyPages(src, src.getPageIndices())).forEach(p => review.addPage(p));
     }
-    const unsat = list.filter(s => !s.satisfactory).length, lim = list.filter(s => core.limitReasons(s).length);
-    dir.file(`VERIFICATION ${month}.txt`, `${list.length} updated WSLPs for ${month}; ${unsat} with an Intervention Plan; ${lim.length} at the limit.\n` + (problems.length ? problems.join("\n") : "Every course on each WSLP appears in its PDF, and every course has a CEDARS code, a teacher and weekly hours.") + (state.flags.length ? "\n\nNotes:\n" + state.flags.join("\n") : ""));
+    const unsat = list.filter(s => !s.satisfactory).length, lim = list.filter(s => core.limitReasons(s).length), revisedOnly = list.filter(s => s.satisfactory).length;
+    const none = all.filter(s => !core.needsPdf(s)).map(s => s.name);
+    dir.file(`VERIFICATION ${month}.txt`, `${list.length} PDF(s) for ${month}: ${unsat} with an Intervention Plan, ${revisedOnly} revised WSLP(s); ${lim.length} at the limit.\n` +
+      (none.length ? `No changes, so no PDF (kept in the SUMMARY for next month): ${none.join(", ")}.\n` : "") + (problems.length ? problems.join("\n") : "Every course on each WSLP appears in its PDF, and every course has a CEDARS code, a teacher and weekly hours.") + (state.flags.length ? "\n\nNotes:\n" + state.flags.join("\n") : ""));
     status("statBuild", "Building the summary…");
-    const summary = await core.buildWslpIpSummary(PDFLib, list, state.flags, o);
+    const summary = await core.buildWslpIpSummary(PDFLib, all, state.flags, o);
     dir.file(`SUMMARY ${month}.pdf`, summary);
     const emails = await core.buildEmailList(PDFLib, list, { ...o, label: "WSLP" });
     dir.file(`EMAIL LIST ${month}.pdf`, emails);
     state.built = { zip: await zip.generateAsync({ type: "blob" }), review: new Blob([await review.save()], { type: "application/pdf" }), summary: new Blob([summary], { type: "application/pdf" }), emails: new Blob([emails], { type: "application/pdf" }), folder };
-    $("resultText").textContent = `${list.length} updated WSLPs built, ${unsat} with an Intervention Plan` + (lim.length ? `, ${lim.length} at the limit (${lim.map(s => s.name).join(", ")})` : "") + "." + (problems.length ? ` Check these first: ${problems.join("; ")}` : "");
+    $("resultText").textContent = `${list.length} PDF(s) built: ${unsat} with an Intervention Plan, ${revisedOnly} revised WSLP(s)` + (lim.length ? `; ${lim.length} at the limit (${lim.map(s => s.name).join(", ")})` : "") + `. ${none.length} student(s) had no changes, so no PDF. Keep the whole folder: its SUMMARY carries every student into next month.` + (problems.length ? ` Check these first: ${problems.join("; ")}` : "");
     $("result").hidden = false; status("statBuild", "", ""); mark(5, true); $("dlNote").textContent = "";
   } catch (e) { status("statBuild", "Something went wrong while building: " + e.message, "bad"); }
   btn.disabled = false;

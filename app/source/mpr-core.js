@@ -851,6 +851,8 @@ export async function readPreviousWslp(pdfjsLib, bytes) {
   const meta = await pdf.getMetadata().catch(() => ({ info: {} }));
   const info = meta.info || {}, raw = info.Custom && info.Custom.WSLPData;
   if (raw) { try { const d = JSON.parse(raw); if (d && d.name) return d; } catch (e) {} }
+  const all = info.Custom && info.Custom.WSLPAll;   // a month's summary: every student
+  if (all) { try { const list = JSON.parse(all); if (Array.isArray(list) && list.length) return list; } catch (e) {} }
   // Older files without embedded data: read the name from the title and the start date from page 1.
   const m = NAME_FROM_TITLE.exec(String(info.Title || "").trim()) || NAME_BEFORE_TITLE.exec(String(info.Title || "").trim());
   if (!m) return null;
@@ -1191,6 +1193,8 @@ export function defaultNotice(st) {
 export function wslpOnlyFileName(st, month) {
   return `${st.name} Updated WSLP${st.satisfactory ? "" : ` and Intervention Plan ${st.ipCount}`} ${month}.pdf`;
 }
+// A student gets a PDF this month only when the WSLP changed or there is an Intervention Plan.
+export function needsPdf(st) { return !!st.include || !st.satisfactory; }
 
 async function buildNotice(PDFLib, st, opt, doc) {
   const { StandardFonts, rgb } = PDFLib;
@@ -1224,6 +1228,9 @@ export async function buildStudentWslp(PDFLib, st, opt) {
 
 export async function buildWslpIpSummary(PDFLib, students, flags, opt) {
   const k = await pdfKit(PDFLib, `WSLP and Intervention Summary - ${opt.month}`);
+  // Every student's WSLP details (start date, meeting date, courses, plan count, absences) for next month's import,
+  // including students who got no PDF this month.
+  k.doc.getInfoDict().set(PDFLib.PDFName.of("WSLPAll"), PDFLib.PDFHexString.fromText(JSON.stringify(students.map(st => wslpData(st, { ...opt, revised: !!st.include })))));
   k.title(`WSLP and Intervention Summary - ${opt.month}`, [opt.teacher && `Teacher: ${opt.teacher}`, `${students.length} students`].filter(Boolean).join("   |   "));
   const lim = students.filter(s => limitReasons(s).length);
   k.heading("Limit reached (notice added)", k.red);

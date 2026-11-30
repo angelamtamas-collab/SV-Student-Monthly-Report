@@ -11,9 +11,13 @@ make MPRs. You give it:
 | or, this school year, **your hand-filled WSLPs** (PDF from Google Docs, Word .docx, or a .zip of them) | Student name, grade, start date and each semester's course list (title & CEDARS code, credit, teacher, hours). A whole Google Drive folder (.zip) works: student folders named "Last, First" give the name; the Unenrolled folder, blank and grade-level templates, MPRs and letters are skipped. Name spellings may differ slightly ("Madi"/"Madilyn"). Earlier absence dates and the Intervention Plan count aren't on the hand-filled form: type them on the student's card the first month. |
 | **Skyward** Information Report with Attendance Detail (optional) | This month's Seaview absence dates |
 
-For each student it makes one PDF, in a folder named `<Student Name> - <Month Year>`:
-- `<Student Name> Updated WSLP <Month Year>.pdf` when the MPR is Satisfactory, or
-- `<Student Name> Updated WSLP and Intervention Plan <n> <Month Year>.pdf` when it is not.
+It makes a PDF **only** for students who need one this month, all directly in one folder:
+- `<Student Name> Updated WSLP <Month Year>.pdf` when the student's WSLP changed this month, or
+- `<Student Name> Updated WSLP and Intervention Plan <n> <Month Year>.pdf` when the MPR is unsatisfactory.
+
+Students with no WSLP change and a satisfactory MPR get no PDF. The folder's `SUMMARY <Month>.pdf` carries
+every student's details (start date, meeting date, courses and codes, plan count, absences) into next
+month, so keep the whole folder and add it in step 1 next time.
 
 **Intervention Plan number (n):** 1, 2, 3 for consecutive unsatisfactory MPRs. A satisfactory MPR starts
 the count over, so the next unsatisfactory month is Intervention Plan 1 again.
