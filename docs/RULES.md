@@ -86,3 +86,9 @@ The WSLP is a plan for the whole school year. It is revised only when a student'
 | Student, Grade, Start Date | From the "Student:", "Grade:" and "Start Date:" boxes at the top of the form; if the name isn't there, from the file name |
 | Courses | Each row of LIST OF COURSES - SEMESTER 1 / 2 that has a course title. "Course Title & Course Code" can hold both (a 5-digit code is split off). Empty rows are skipped. "See Skyward Transcript" in the grade column is left blank. |
 | Matching | Student names match regardless of order or middle names ("Doe, Jane" = "Jane M. Doe"). Course names match loosely ("ELA 12A" = "English 12A", "PE" = "Physical Education"). |
+
+## Start date and WSLP meeting date
+| Field | Rule |
+| --- | --- |
+| Start date | Copied exactly as written on the earlier WSLP (e.g. "9/3/2026"), never reformatted or changed by the app. Only the teacher can change it. |
+| WSLP meeting date | Copied exactly as written on the earlier WSLP (e.g. "9/2/26", "Sept. 1, 2026") and carried forward every month. If the WSLP has none, the "Initial WSLP Meet" column of the tracking sheet is used and marked for checking. A WSLP revision does not replace it; the revision date goes in the "Revised" box and on the revision record. |

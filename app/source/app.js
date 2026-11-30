@@ -152,11 +152,11 @@ function combine() {
     let prev = core.findByName(state.previous, rec.name);
     const trk = core.findByName(state.tracking, rec.name);
     // The tracking sheet supplies last month's Satisfactory/Unsatisfactory when the earlier WSLP doesn't
-    if (trk && (!prev || prev.satisfactory === undefined)) prev = { ...(prev || { name: rec.name, courses: [] }), month: trk.month, satisfactory: trk.satisfactory, ipCount: trk.ipCount, fromSheet: trk.history.join(", ") };
+    if (trk && trk.month && (!prev || prev.satisfactory === undefined)) prev = { ...(prev || { name: rec.name, courses: [] }), month: trk.month, satisfactory: trk.satisfactory, ipCount: trk.ipCount, fromSheet: trk.history.join(", ") };
     const s = core.studentFromMpr(rec, prev, state.sky, month);
     const old = prevSt.get(s.key);
     if (old) {   // re-uploading keeps everything typed so far
-      for (const k of ["include", "reason", "reasonEdited", "removedText", "startDate", "sem1", "plan", "notice", "noticeEdited", "satisfactory", "ipCount", "imported"]) s[k] = old[k];
+      for (const k of ["include", "reason", "reasonEdited", "removedText", "startDate", "meetingDate", "meetingFromSheet", "sem1", "plan", "notice", "noticeEdited", "satisfactory", "ipCount", "imported"]) s[k] = old[k];
       const oc = new Map(old.courses.map(r => [r.course, r]));
       for (const r of s.courses) { const o = oc.get(r.course); if (o) for (const k of ["keep", "code", "credit", "teacher", "teacherEdited", "hours", "added", "effective", "standards", "gradReq", "edited"]) r[k] = o[k]; }
     }
@@ -165,6 +165,7 @@ function combine() {
     s.semNow = semNow();
     core.applyPrevious(s, prev, semNow());
     if (prev && prev.v === "manual") s.imported = "hand-made WSLP";
+    if (!s.meetingDate && trk && trk.meeting) { s.meetingDate = trk.meeting; s.meetingFromSheet = true; }
     if (prev && prev.v === "manual" && !s.grade && prev.grade) s.grade = prev.grade;
     if (!prev) s.flags.push("No earlier WSLP imported for this student: type the start date and check the CEDARS codes.");
     core.preparePlan(s);
@@ -261,7 +262,10 @@ function card(st) {
     body.append(el("h3", { class: "sechead", text: (st.satisfactory ? "2" : "3") + ". Written Student Learning Plan (WSLP)" }));
     body.append(el("div", { class: "startrow" }, el("label", { class: "f", for: "sd-" + st.key, text: "Student's WSLP start date (enrollment date)" }),
       el("input", { type: "date", id: "sd-" + st.key, class: "datein", value: isoDate(st.startDate), onchange: e => { st.startDate = usFromIso(e.target.value); refreshChips(); } }),
-      el("p", { class: "mini", text: "Rolling enrollment: brought forward from last month's WSLP; the app never changes it." })));
+      el("p", { class: "mini", text: `Rolling enrollment: carried over exactly as written on the WSLP${st.startDate ? ` ("${st.startDate}")` : ""}; the app never changes it.` })));
+    body.append(el("div", { class: "startrow" }, el("label", { class: "f", for: "md-" + st.key, text: "WSLP meeting date (carried over as written)" }),
+      el("input", { type: "text", id: "md-" + st.key, class: "datein", value: st.meetingDate, placeholder: "e.g. 9/2/26", oninput: e => { st.meetingDate = e.target.value.trim(); st.meetingFromSheet = false; refreshChips(); } }),
+      el("p", { class: "mini", text: st.meetingFromSheet ? "Taken from the \"Initial WSLP Meet\" column of your tracking sheet because the WSLP had none. Check it." : "From the earlier WSLP. Printed in the WSLP Meeting Date box." })));
     body.append(el("label", { class: "autobox", for: "inc-" + st.key }, el("input", { type: "checkbox", id: "inc-" + st.key, checked: st.include, onchange: e => { st.include = e.target.checked; build(); refreshChips(); } }),
       el("span", {}, el("strong", { text: "The WSLP changed this month" }), el("br"), el("span", { class: "mini", text: "Adds a revision record (courses added and removed, reason, signatures) before the WSLP form." }))));
     if (st.semNow === 2) {
@@ -306,7 +310,7 @@ function card(st) {
   refreshChips();
   return d;
 }
-const isoDate = us => { const m = /^(\d\d)\/(\d\d)\/(\d{4})$/.exec(us || ""); return m ? `${m[3]}-${m[1]}-${m[2]}` : ""; };
+const isoDate = us => { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/.exec((us || "").trim()); return m ? `${m[3].length === 2 ? "20" + m[3] : m[3]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}` : ""; };
 const usFromIso = v => { if (!v) return ""; const [y, m, d] = v.split("-"); return `${m}/${d}/${y}`; };
 $("autoCom").addEventListener("change", e => {
   const on = e.target.checked;

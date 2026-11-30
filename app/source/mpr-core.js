@@ -640,6 +640,7 @@ export function prepareWslp(st, o = {}) {
   }
   if (st.include === undefined) st.include = true;
   if (st.startDate === undefined) st.startDate = "";
+  if (st.meetingDate === undefined) st.meetingDate = "";   // the WSLP meeting date, carried over as written
   if (st.sem1 === undefined) st.sem1 = [];   // Semester 1 courses, used once Semester 2 starts (carried from earlier WSLPs or typed)      // rolling enrollment: typed by the teacher, never filled in or changed here
   if (st.reason === undefined) st.reason = o.reason || DEFAULT_REASON;
   if (st.removedText === undefined) st.removedText = "";
@@ -786,7 +787,8 @@ export async function buildWslp(PDFLib, st, opt, into) {
     const em = (st.recipients.find(r => r.relationship === "student") || {}).email || "";
     T(em, 193, 95.5, R, fit(em, R, 9.5, 300));
     T(String(ch.total), 634, 116.5, B, 9.5);
-    if (opt.revDate && opt.revised !== false) T(opt.revDate, 614, 138.5, R, 9.5);
+    const meet = st.meetingDate || (opt.revised !== false ? opt.revDate || "" : "");
+    if (meet) T(meet, 614, 138.5, R, fit(meet, R, 9.5, 100));
     // Birthdate is intentionally left blank: birthdates are never copied from Skyward.
   }
   // items: { course, code, credit, teacher, hours, grade }
@@ -829,7 +831,7 @@ export async function buildWslp(PDFLib, st, opt, into) {
 
 // ---------- Import from earlier updated WSLPs ----------
 function wslpData(st, opt) {
-  return { v: 1, name: st.name, key: st.key, startDate: st.startDate || "", revDate: (opt.revised === false ? opt.dateTaken : opt.revDate) || opt.revDate || "", month: opt.month,
+  return { v: 1, name: st.name, key: st.key, startDate: st.startDate || "", meetingDate: st.meetingDate || "", revDate: (opt.revised === false ? opt.dateTaken : opt.revDate) || opt.revDate || "", month: opt.month,
     courses: st.courses.filter(r => r.keep).map(r => ({ course: r.course, code: r.code || "", credit: String(r.credit ?? ""), teacher: r.teacher || "",
       hours: Number(r.hours) || 0, standards: !!r.standards, gradReq: !!r.gradReq, effective: r.effective || "" })),
     removed: st.courses.filter(r => !r.keep).map(r => r.course), semester: opt.semester || semesterFor(opt.month),
@@ -904,6 +906,7 @@ export function mergePrevious(map, d) {
 export function applyPrevious(st, d, semester = 1) {
   if (!d) return false;
   if (!st.startDate && d.startDate) st.startDate = d.startDate;
+  if (!st.meetingDate && d.meetingDate) st.meetingDate = d.meetingDate;
   // Semester 2: bring forward the Semester 1 course list (only if none has been entered yet).
   if (semester === 2 && !(st.sem1 || []).some(e => e.course)) {
     const src = d.sem1 && d.sem1.length ? d.sem1 : ((d.semester || 1) === 1 ? (d.courses || []) : []);
@@ -941,6 +944,7 @@ export function wslpWarnings(st) {
   const w = [], kept = st.courses.filter(r => r.keep);
   if (!kept.length) w.push(`${st.name}: no courses on the plan`);
   if (!st.startDate) w.push(`${st.name}: no start date entered`);
+  if (!st.meetingDate) w.push(`${st.name}: no WSLP meeting date`);
   if (st.semNow === 2 && !(st.sem1 || []).some(e => e.course && e.course.trim())) w.push(`${st.name}: no Semester 1 courses (import an earlier WSLP or add them)`);
   for (const r of kept) if (r.added && !r.effective) w.push(`${st.name}: ${r.course} is added but has no start date`);
   for (const r of kept) {
@@ -1252,8 +1256,9 @@ function headerFields(text) {
   let name = grab(/Student(?: Name)?\s*:\s*([^\n:]*?)(?=\s+Grade\s*:|\n|$)/i);
   const grade = grab(/\bGrade\s*:\s*([0-9K]{1,2})\b/i);
   const start = grab(/Start Date\s*:\s*(\d{1,2}\/\d{1,2}\/\d{2,4})/i);
+  let meeting = grab(/WSLP Meeting Date\s*:[ \t]*([^\n]*)/i).replace(/\s+(Student|Grade|Certificated|Course|Birthdate|Estimated)\b.*$/i, "").trim();
   if (/^(grade|certificated)/i.test(name)) name = "";
-  return { name, grade, startDate: start };
+  return { name, grade, startDate: start, meetingDate: meeting };
 }
 const fullYear = d => { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/.exec((d || "").trim()); if (!m) return d || ""; const y = m[3].length === 2 ? "20" + m[3] : m[3]; return `${m[1].padStart(2, "0")}/${m[2].padStart(2, "0")}/${y}`; };
 function nameFromFile(fn) {
@@ -1330,7 +1335,7 @@ export function parseManualTokens(lines, fileName) {
   const name = hf.name || nameFromPath(fileName);
   if (!name || (!out[1].length && !out[2].length)) return null;   // a blank template
   const sem = out[2].length ? 2 : 1;
-  return { v: "manual", name, grade: hf.grade, startDate: fullYear(hf.startDate), revDate: "", month: "", semester: sem,
+  return { v: "manual", name, grade: hf.grade, startDate: hf.startDate, meetingDate: hf.meetingDate, revDate: "", month: "", semester: sem,
     courses: sem === 2 ? out[2] : out[1], sem1: out[1], removed: [], source: "hand-made WSLP", nameFromFile: !hf.name };
 }
 
@@ -1384,7 +1389,7 @@ async function parseManualPdf(pdfjsLib, bytes, fileName) {
   const name = hf.name || nameFromPath(fileName);
   if (!name || (!out[1].length && !out[2].length)) return null;   // a blank template
   const sem = out[2].length ? 2 : 1;
-  return { v: "manual", name, grade: hf.grade, startDate: fullYear(hf.startDate), revDate: "", month: "", semester: sem,
+  return { v: "manual", name, grade: hf.grade, startDate: hf.startDate, meetingDate: hf.meetingDate, revDate: "", month: "", semester: sem,
     courses: sem === 2 ? out[2] : out[1], sem1: out[1], removed: [], source: "hand-made WSLP", nameFromFile: !hf.name };
 }
 
@@ -1441,6 +1446,8 @@ export async function readTrackingXlsx(JSZip, bytes, beforeMonth) {
   }
   if (!rows.length) return null;
   const head = rows[0].map(h => String(h || "").replace(/\s+/g, " ").trim());
+  const meetCol = head.findIndex(h => /initial\s*wslp/i.test(h));
+  const excelDate = v => { const n = Number(v); if (!/^\d+(\.\d+)?$/.test(String(v).trim()) || n < 30000 || n > 80000) return String(v || "").trim(); const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(n) * 864e5); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}/${d.getUTCFullYear()}`; };
   const months = [];
   head.forEach((h, i) => {
     const m = /^(January|February|March|April|May|June|July|August|September|October|November|December)\b.*MPR/i.exec(h);
@@ -1456,11 +1463,12 @@ export async function readTrackingXlsx(JSZip, bytes, beforeMonth) {
     const name = String(row[0] || "").trim();
     if (!name) continue;
     const vals = usable.map(m => ({ month: m.month, v: String(row[m.col] || "").trim().toLowerCase() })).filter(x => x.v);
-    if (!vals.length) continue;
+    const meeting = meetCol >= 0 ? excelDate(row[meetCol]) : "";
+    if (!vals.length) { if (meeting) out.set(nameKey(name), { name, meeting, history: [] }); continue; }
     const last = vals[vals.length - 1];
     let streak = 0;
     for (let i = vals.length - 1; i >= 0 && vals[i].v.startsWith("unsat"); i--) streak++;
-    out.set(nameKey(name), { name, month: last.month, satisfactory: !last.v.startsWith("unsat"), ipCount: streak, history: vals.map(x => `${x.month}: ${x.v.startsWith("unsat") ? "Unsatisfactory" : "Satisfactory"}`) });
+    out.set(nameKey(name), { name, meeting, month: last.month, satisfactory: !last.v.startsWith("unsat"), ipCount: streak, history: vals.map(x => `${x.month}: ${x.v.startsWith("unsat") ? "Unsatisfactory" : "Satisfactory"}`) });
   }
   return out;
 }
