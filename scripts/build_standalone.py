@@ -18,10 +18,16 @@ html = text("index.html")
 html = re.sub(r'<img src="(img/[^"]+\.png)"', lambda m: f'<img src="data:image/png;base64,{b64(m.group(1))}"', html)
 
 # Classic libraries inline
-for lib in ("lib/pdf-lib.min.js", "lib/jszip.min.js"):
+import os
+SIM = os.environ.get("SIMULATE_OLD_SAFARI") == "1"   # test only: remove the newer features first
+SIM_JS = ("delete Promise.try; delete URL.parse; delete Math.sumPrecise; delete ReadableStream.prototype[Symbol.asyncIterator]; "
+          "delete ReadableStream.prototype.values; delete Response.prototype.bytes; delete Blob.prototype.bytes; delete AbortSignal.any;\n") if SIM else ""
+COMPAT = "" if os.environ.get("NO_COMPAT") == "1" else text("lib/compat.js")   # NO_COMPAT: test only
+for lib in ("lib/compat.js", "lib/pdf-lib.min.js", "lib/jszip.min.js"):
     tag = f'<script src="{lib}"></script>'
     assert html.count(tag) == 1, tag
-    html = html.replace(tag, "<script>" + text(lib) + "\n</script>")
+    body = (SIM_JS + COMPAT) if lib == "lib/compat.js" else text(lib)
+    html = html.replace(tag, "<script>" + body + "\n</script>")
 
 # Core module -> function scope
 core = text("mpr-core.js")
@@ -49,7 +55,7 @@ tag = '<script type="module" src="app.js"></script>'
 assert html.count(tag) == 1
 html = html.replace(tag,
     f'<script type="text/plain" id="lib-pdfjs">{b64("lib/pdf.min.js")}</script>\n'
-    f'<script type="text/plain" id="lib-pdfjs-worker">{b64("lib/pdf.worker.min.js")}</script>\n'
+    f'<script type="text/plain" id="lib-pdfjs-worker">{base64.b64encode((SIM_JS + COMPAT + chr(10) + text("lib/pdf.worker.min.js")).encode()).decode()}</script>\n'
     f'<script type="text/plain" id="img-header">{b64("header.png")}</script>\n'
     f'<script type="text/plain" id="tpl-wslp">{base64.b64encode(TEMPLATE.read_bytes()).decode()}</script>\n'
     f'<script type="module">{module}</script>')
